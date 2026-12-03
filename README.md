@@ -318,3 +318,12 @@ No scheduled automation is included in v1. Automation may rerun `tco verify`, `t
 可沿用有明确完整绑定依据的旧观察，优先核对适用性；共享结果只支持其实际覆盖的职责。每M有逐要求、前后变化、来源及候选下一步，已移除M的历史贡献仍可查。固定离线样式与UTF-8安全来源阅读页保持一致，原Coverage与状态字段在详情中追溯。
 
 使用当前版本配套的build-tco-coverage，按其[E／C／Q合同](.codex/skills/build-tco-coverage/references/ecq-assessment.md)准备候选输入，再见[reader工作流](.codex/skills/build-tco-coverage/references/reader-workflow.md)。这些是只读候选投影，不自动执行建议或创建业务批准。
+
+
+## v0.4.10：修订结论与逐条件证据阅读
+
+本版把结论适用范围、当前/历史/争议、TP要求与能力的直接责任/必要支撑，连接到局部规则、条件、场景和观察。使用显式可选`--analysis-index`接入正常lint/package/完整reader；不带该参数时保持旧合同，不自动扫描旁路。
+
+规则按父子层级显示，共享规则/能力正文唯一，多父和跨能力关系可回溯。局部证据只支持实际覆盖条件；父规则独有条件、未知和来源不足继续显示缺口，不把计划/转述当实际通过，也不改assessment.requirement_ids原义。
+
+本版还交付受控Target来源context及共享能力完整阅读。正式分发两Skill与kym/tco CLI版本配套；工具/reader运行通过不等于业务、Target或Coverage批准。公开导出在source端跳过明确排除整子树，正式目标仍严格拒绝链接/未知文件；发行工具使用无链接的物理输出路径，不删除原测试证据取绿。

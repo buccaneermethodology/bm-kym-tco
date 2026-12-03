@@ -14,7 +14,7 @@
 
 TP表示一种目标情境和达标要求；M为可独立设计/验证的能力，关系是多对多。同一M仅有一份定义，可在多个TP下复用；Mc是共享域分组，不计入能力或要求分母。一个Profile可以合理，但必须说明为何足够，并检查是否需要不同情境/门槛。愿景总览不能替代可判断的详细要求。
 
-canonical Target仍遵守现有显式来源authority门槛。用户仅要求Agent建议切片、尚未确认名称/目标/要求时，在reader detail.intake.proposed_profiles中记录候选及理由，不冒充canonical Target，不纳入Met分母。确认后先按来源流程生成新KYM候选，再交TCO，不让reader改写源模型。
+canonical Target仍遵守现有显式来源authority门槛。用户仅要求Agent建议切片、尚未确认名称/目标/要求时，在reader detail.intake.proposed_profiles中记录候选及理由，不冒充canonical Target，不纳入Met分母。确认后先按来源流程生成新KYM候选，在`target_profiles`登记并从实际包逐项读回，再交TCO，不让reader改写源模型。上轮具名提案加用户明确采纳可作为完整问答来源；需要上下文理解时，绑定原文解释、实际独立审查及宿主显式ReviewContext后再打包，不靠正则授予authority、不要求用户逐项重说；入口与正反验收见[kym-contract](kym-contract.md#对话确认与机器登记验收)。
 
 没有合法canonical TP且用户选择直接出稿时，也要立即交付可读的一稿：保留KYM的空Target分支，用KYM-only reader展开业务规则的详细能力/IPO/判断行，在proposed_profiles列TP与TCO组织建议、理由和待确认。既有TCO v4要求至少一个合法Profile，此时不能伪造Profile或空数组TCO模型来声称package就绪；明确本稿是KYM详细稿与TCO组织建议，已有兼容reader可直接渲染。若已有合法TP，仅新增未确认切片留在建议区，继续完整TCO路径。确认后由实际问答来源生成新候选，不靠改摘要或虚构答复补权威。
 
@@ -23,3 +23,13 @@ canonical Target仍遵守现有显式来源authority门槛。用户仅要求Agen
 识别用途/必要提问 → 来源与原始义务清单 → 目标情境及候选切片 → KYM语义规则组到共享能力的projection → 先检查已有证据充分、证据混合、未实施三类代表能力（不足三类按实际） → 全量义务与行为完整性 → 结构/表达审计 → 独立语义阅读 → 固定HTML实际阅读检查。
 
 代表样例只验证方法，不能替代全量完整性。不要规定每M固定两条或固定条数，不靠加字数和重复边界过关。先复用适用的证据，确有缺口才提出最小补验；阅读生成不能自动授权新测试、改产品或推进Goal。宿主没有独立review/浏览器时明确未观察边界，不把静态脚本当真人阅读或浏览器验收。
+
+## 修订与关联的引导检查
+
+更新旧结论前，按[修订分析合同](revision-relations.md)核主体、版本、run、输入、范围、环境和权威；不能只因后说或较新就覆盖。逐TP完整要求说明直接责任、必要支撑、局部贡献和缺口；一个M多目标复用唯一正文。保留未知和旧历史，明确自然语言scope/必要性待独立审查。
+
+## 逐规则生成的源先行顺序
+
+先逐实际能力整理local rule、TP完整要求/贡献及原未决类型；没有local rule也保留真实能力与库存未知。按源文的共同触发前提拆动作、结果、副作用和拒绝条件，父子关系只在有来源时required，父独有条件单列。为每condition定位原规范及真实证据，区分planned、reported、executed和independent_judgment；报告原范围不等当前适用。没有合法处置不按最新pass盖旧fail。
+
+场景按实际规则选择正常/异常/边界与跨阶段案例，不预定条数；同一场景可支持多条件，但每条observation→condition必须有独立来源/role/path/SHA依据。条件缺失、未知和下一步可读后再生成完整表与双向入口，原assessment空映射保留。技术形状及两阶段边界见[规则场景合同](rule-scenario-trace.md)，不凭阅读任务自动执行消费产品新测试。

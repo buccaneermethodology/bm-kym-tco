@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bm-kym-tco"
-version = "0.4.9"
+version = "0.4.10"
 description = "Deterministic KYM revision, approval, TCO coverage, and verification tooling"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -59,12 +59,22 @@ testpaths = ["tests"]
   ".codex/skills/build-kym/references/kym-reader-quality.md",
   ".codex/skills/build-kym/references/kym-semantic-placement.md",
   ".codex/skills/build-kym/references/portable-governance.yaml",
+  ".codex/skills/build-kym/references/revision-relations.md",
+  ".codex/skills/build-kym/references/revision-relations.schema.json",
+  ".codex/skills/build-kym/references/analysis-input-index.schema.json",
+  ".codex/skills/build-kym/references/analysis-output-binding.schema.json",
+  ".codex/skills/build-kym/references/reader-analysis-index.schema.json",
+  ".codex/skills/build-kym/references/rule-trace.schema.json",
+  ".codex/skills/build-kym/references/rule-scenario-trace.md",
 ]
 "share/bm-kym-tco/codex/skills/build-kym/scripts" = [
   ".codex/skills/build-kym/scripts/reader.py",
   ".codex/skills/build-kym/scripts/reader_full.py",
   ".codex/skills/build-kym/scripts/audit_reader_quality.py",
   ".codex/skills/build-kym/scripts/audit_candidate.py",
+  ".codex/skills/build-kym/scripts/package_contextual_targets.py",
+  ".codex/skills/build-kym/scripts/revision_relations.py",
+  ".codex/skills/build-kym/scripts/rule_trace.py",
 ]
 "share/bm-kym-tco/codex/skills/build-tco-coverage" = [
   ".codex/skills/build-tco-coverage/SKILL.md",

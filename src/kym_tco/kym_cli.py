@@ -58,6 +58,7 @@ def parser() -> argparse.ArgumentParser:
     lint.add_argument("--input", type=Path, required=True)
     lint.add_argument("--base", type=Path)
     lint.add_argument("--strict", action="store_true")
+    lint.add_argument("--analysis-index", type=Path, help="显式采用同源分析输入索引；不自动发现")
 
     render = sub.add_parser("render")
     render.add_argument("--product-id", required=True)
@@ -84,6 +85,7 @@ def parser() -> argparse.ArgumentParser:
     package.add_argument("--candidate", type=Path, required=True)
     package.add_argument("--base", type=Path)
     package.add_argument("--package-dir", type=Path)
+    package.add_argument("--analysis-index", type=Path, help="显式采用同源分析输入索引；不自动发现")
 
     approve = sub.add_parser("approve")
     approve_sub = approve.add_subparsers(dest="approval_scope", required=True)
@@ -140,11 +142,18 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         document = validate_kym_file(workspace, args.product_id, args.input)
         return {"status": "valid", "revision": document["revision"]}
     if args.command == "lint":
+        analysis_bundle = None
+        if getattr(args, "analysis_index", None) is not None:
+            from .analysis_transport import load_input_bundle
+            analysis_bundle = load_input_bundle(workspace, args.product_id, args.analysis_index,
+                candidate_path=args.input.resolve(),
+                base_path=args.base.resolve() if args.base is not None else None)
         report = audit_kym_candidate(
             workspace,
             args.product_id,
             args.input.resolve(),
             args.base.resolve() if args.base is not None else None,
+            analysis_bundle=analysis_bundle,
         )
         report["status"] = "linted"
         report["strict"] = bool(args.strict)
@@ -168,7 +177,14 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         revision, delta = merge_revision(workspace, args.product_id, args.base, args.candidate)
         return {"status": "merged", "revision": str(revision), "delta": str(delta)}
     if args.command == "package-candidate":
-        return build_kym_candidate_package(workspace, args.product_id, args.candidate, args.base, args.package_dir)
+        analysis_bundle = None
+        if getattr(args, "analysis_index", None) is not None:
+            from .analysis_transport import load_input_bundle
+            analysis_bundle = load_input_bundle(workspace, args.product_id, args.analysis_index,
+                candidate_path=args.candidate.resolve(),
+                base_path=args.base.resolve() if args.base is not None else None)
+        return build_kym_candidate_package(workspace, args.product_id, args.candidate, args.base,
+            args.package_dir, analysis_bundle=analysis_bundle)
     if args.command == "approve" and args.approval_scope == "baseline":
         path = approve_baseline(
             workspace, args.product_id, args.revision, args.approval_ref, args.approved_by,

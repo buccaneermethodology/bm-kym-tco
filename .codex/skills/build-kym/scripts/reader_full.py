@@ -117,56 +117,155 @@ def audit(data, audited, require_full=False):
 
 
 def graph(cap, view, page=''):
-    """有序主列及每边独立侧轨；节点/业务边保留可核对属性。"""
+    """显式入口 DFS 主列、旁分支与外缘回路；完整保留业务边。"""
     esc = lambda v: html.escape(str(v), quote=True)
-    steps = cap['process']
+    steps = cap['process']; by_id = {s['id']: s for s in steps}
     edges = [(s['id'], e['condition'], e['to']) for s in steps for e in s['transitions']]
     entries = cap.get('entry_step_ids', [])
     terminals = [s for s in steps if not s['transitions']]
     lines = {s['id']: textwrap.wrap(s['label'], 18) or [''] for s in steps}
-    heights = {s['id']: max(72, len(lines[s['id']]) * 24 + 32) * (2 if s.get('kind') == 'decision' else 1) for s in steps}
-    positions = {}; cursor = 130
-    for s in steps:
-        positions[s['id']] = (cursor + heights[s['id']] / 2)
-        cursor += heights[s['id']] + (110 if s in terminals else 75)
-    width = max(760, 750 + len(edges) * 240)
-    height = cursor + 90
-    marker = safe_id(view + '/arrow')
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="传统流程图" width="' + str(width) + '" height="' + str(height) + '" viewBox="0 0 ' + str(width) + ' ' + str(height) + '"><defs><marker id="' + marker + '" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0 L10 4 L0 8 Z" fill="#183653"/></marker></defs><rect width="100%" height="100%" fill="#f5f7f9"/>']
-    def label(x, y, value, small=False):
-        chunks = textwrap.wrap(str(value), 18 if not small else 15) or ['']
-        return '<text x="' + str(x) + '" y="' + str(y) + '" text-anchor="middle" fill="#183653" font-family="sans-serif" font-size="' + ('13' if small else '16') + '">' + ''.join('<tspan x="' + str(x) + '" dy="' + ('0' if i == 0 else '21') + '">' + esc(chunk) + '</tspan>' for i, chunk in enumerate(chunks)) + '</text>'
-    for index, (src, condition, dst) in enumerate(edges):
-        if src not in positions or dst not in positions:
-            continue
-        rail = 470 + index * 240
-        sy, ty = positions[src], positions[dst]
-        # Separate ports prevent a self-loop from collapsing to a zero-length line.
-        sy -= 12; ty += 12
-        out.append('<g data-edge-from="' + esc(src) + '" data-edge-to="' + esc(dst) + '" data-condition="' + esc(condition) + '"><path d="M410 ' + str(sy) + ' H' + str(rail) + ' V' + str(ty) + ' H410" fill="none" stroke="#183653" stroke-width="2" marker-end="url(#' + marker + ')"/>' + label(rail + 105, min(sy, ty) + 23, condition, True) + '</g>')
-    if entries:
-        out.append('<ellipse data-decoration="start" cx="230" cy="45" rx="110" ry="28" fill="white" stroke="#183653"/>' + label(230, 50, '开始：显式入口'))
-        for index, sid in enumerate(entries):
-            if sid in positions:
-                entry_rail = 25 + index * 15
-                out.append('<path data-decoration="entry" d="M120 45 H' + str(entry_rail) + ' V' + str(positions[sid]) + ' H50" fill="none" stroke="#183653" marker-end="url(#' + marker + ')"/>')
-    for step_index, s in enumerate(steps, 1):
-        sid = s['id']; y = positions[sid]; h = heights[sid]
-        node_id = safe_id(view + '/graph/' + sid)
-        out.append('<a id="' + node_id + '" data-step-id="' + esc(sid) + '" href="' + esc(page + '#' + safe_id(view + '/' + sid)) + '">')
-        if s.get('kind') == 'decision':
-            out.append('<polygon points="230,' + str(y-h/2) + ' 410,' + str(y) + ' 230,' + str(y+h/2) + ' 50,' + str(y) + '" fill="white" stroke="#183653" stroke-width="2"/>')
+    heights = {s['id']: max(76, len(lines[s['id']])*24+32) * (2 if s.get('kind') == 'decision' else 1) for s in steps}
+    positions = {}; occupied = set()
+    def visit(sid, col, row):
+        if sid in positions or sid not in by_id: return
+        while (col, row) in occupied: row += 1
+        positions[sid] = (col, row); occupied.add((col,row))
+        pending = [e['to'] for e in by_id[sid]['transitions'] if e['to'] not in positions]
+        for index, dst in enumerate(dict.fromkeys(pending)):
+            visit(dst, col+index, row+1)
+    for index, sid in enumerate(entries): visit(sid,index,0)
+    # Legacy nodes remain visible; never invent an explicit entry.
+    for step in steps:
+        if step['id'] not in positions: visit(step['id'],0,max((r for c,r in positions.values()),default=-1)+1)
+    max_col = max((c for c,r in positions.values()),default=0)
+    backs = [(src,condition,dst) for src,condition,dst in edges if src in positions and dst in positions and positions[dst][1] <= positions[src][1]]
+    left = 80 + 35*len(backs)
+    # Each row reserves its own real node/decorative height. Conditions can
+    # enlarge the following gap, without imposing the tallest node on all rows.
+    row_top={}; row_bottom={}; row_gap={}; cursor=105
+    for row in range(max((r for c,r in positions.values()),default=0)+1):
+        members=[sid for sid,(col,r) in positions.items() if r==row]
+        row_top[row]=cursor
+        extent=max((heights[sid]+(80 if not by_id[sid]['transitions'] else 0) for sid in members),default=0)
+        row_bottom[row]=cursor+extent
+        label_lines=max((len(textwrap.wrap(condition,15)) for src,condition,dst in edges if positions.get(src,(-1,-1))[1]==row),default=1)
+        row_gap[row]=max(64,label_lines*21+22)
+        cursor=row_bottom[row]+row_gap[row]
+    xy={sid:(left+160+col*440,row_top[row]+heights[sid]/2) for sid,(col,row) in positions.items()}
+    width = left+360+max_col*440+120
+    height = max(row_bottom.values(),default=300)+24
+    # Last-row returns and self loops still need a lower safe channel.
+    for src,condition,dst in backs:
+        row=positions[src][1]
+        height=max(height,row_bottom[row]+row_gap[row]/2+30)
+    marker = safe_id(view+'/arrow')
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="传统流程图" width="'+str(width)+'" height="'+str(height)+'" viewBox="0 0 '+str(width)+' '+str(height)+'"><defs><marker id="'+marker+'" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0 L10 4 L0 8 Z" fill="#183653"/></marker></defs><rect width="100%" height="100%" fill="#f5f7f9"/>']
+    def label(x,y,value,small=False):
+        chunks=textwrap.wrap(str(value), 15 if small else 18) or ['']
+        return '<text x="'+str(x)+'" y="'+str(y)+'" text-anchor="middle" fill="#183653" font-family="sans-serif" font-size="'+('13' if small else '16')+'">'+''.join('<tspan x="'+str(x)+'" dy="'+('0' if i==0 else '21')+'">'+esc(chunk)+'</tspan>' for i,chunk in enumerate(chunks))+'</text>'
+    back_index=0
+    for src,condition,dst in edges:
+        if src not in xy or dst not in xy: continue
+        sx,sy=xy[src]; tx,ty=xy[dst]; sh=heights[src]/2; th=heights[dst]/2
+        source_row=positions[src][1]; target_row=positions[dst][1]
+        source_channel=row_bottom[source_row]+row_gap[source_row]/2
+        target_channel=row_top[target_row]-(row_gap.get(target_row-1,64)/2)
+        if target_row<=source_row:
+            rail=40+back_index*35; back_index+=1
+            # Leave via a clear channel below the complete source row, use the
+            # outer rail, then enter above the target row. Never cross peers.
+            path=f'M{sx} {sy+sh} V{source_channel} H{rail} V{target_channel} H{tx} V{ty-th}'
+            lx=rail+85; ly=source_channel-10; kind='return'
+        elif sx==tx and target_row==source_row+1:
+            path=f'M{sx} {sy+sh} V{ty-th}'
+            lx=sx-110 if positions[src][0] == 0 else sx+90; ly=(sy+sh+ty-th)/2; kind='forward'
+        elif sx==tx:
+            rail=sx+210
+            path=f'M{sx} {sy+sh} V{source_channel} H{rail} V{target_channel} H{tx} V{ty-th}'
+            lx=rail-75; ly=source_channel-10; kind='skip'
+        elif target_row==source_row+1:
+            path=f'M{sx} {sy+sh} V{source_channel} H{tx} V{ty-th}'
+            lx=(sx+tx)/2; ly=source_channel-10; kind='branch'
         else:
-            out.append('<rect x="50" y="' + str(y-h/2) + '" width="360" height="' + str(h) + '" rx="4" fill="white" stroke="#183653" stroke-width="2"/>')
-        out.append(label(230, y - (len(lines[sid])-1)*10, s['label']) + '</a>')
-        if s in terminals:
-            end_y = y+h/2+65
-            out.append('<path data-decoration="terminal" d="M230 ' + str(y+h/2) + ' V' + str(end_y-27) + '" stroke="#183653" marker-end="url(#' + marker + ')"/><ellipse data-decoration="end" cx="230" cy="' + str(end_y) + '" rx="175" ry="28" fill="white" stroke="#183653"/>' + label(230, end_y+5, '结束 · 步骤 ' + str(step_index), True))
-    if not entries:
-        out.append(label(230, 45, '旧稿：入口和步骤类型未确认'))
+            # For distant cross-column branches use a clear column gutter.
+            rail=tx-200
+            path=f'M{sx} {sy+sh} V{source_channel} H{rail} V{target_channel} H{tx} V{ty-th}'
+            lx=(sx+rail)/2; ly=source_channel-10; kind='branch'
+        out.append('<g data-edge-from="'+esc(src)+'" data-edge-to="'+esc(dst)+'" data-condition="'+esc(condition)+'" data-route="'+kind+'"><path d="'+path+'" fill="none" stroke="#183653" stroke-width="2" marker-end="url(#'+marker+')"/>'+label(lx,ly,condition,True)+'</g>')
+    for index,sid in enumerate(entries):
+        if sid not in xy: continue
+        x,y=xy[sid]; start_y=y-heights[sid]/2-62
+        out.append('<ellipse data-decoration="start" data-entry-step-id="'+esc(sid)+'" cx="'+str(x)+'" cy="'+str(start_y)+'" rx="105" ry="24" fill="white" stroke="#183653"/>'+label(x,start_y+5,'开始：显式入口',True)+'<path data-decoration="entry" data-entry-step-id="'+esc(sid)+'" d="M'+str(x)+' '+str(start_y+24)+' V'+str(y-heights[sid]/2)+'" fill="none" stroke="#183653" marker-end="url(#'+marker+')"/>')
+    for step_index,step in enumerate(steps,1):
+        sid=step['id']; x,y=xy[sid]; h=heights[sid]
+        out.append('<a id="'+safe_id(view+'/graph/'+sid)+'" data-step-id="'+esc(sid)+'" data-column="'+str(positions[sid][0])+'" href="'+esc(page+'#'+safe_id(view+'/'+sid))+'">')
+        if step.get('kind')=='decision':
+            out.append('<polygon points="'+str(x)+','+str(y-h/2)+' '+str(x+160)+','+str(y)+' '+str(x)+','+str(y+h/2)+' '+str(x-160)+','+str(y)+'" fill="white" stroke="#183653" stroke-width="2"/>')
+        else:
+            out.append('<rect x="'+str(x-160)+'" y="'+str(y-h/2)+'" width="320" height="'+str(h)+'" rx="4" fill="white" stroke="#183653" stroke-width="2"/>')
+        out.append(label(x,y-(len(lines[sid])-1)*10,step['label'])+'</a>')
+        if step in terminals:
+            end_y=y+h/2+58
+            out.append('<path data-decoration="terminal" d="M'+str(x)+' '+str(y+h/2)+' V'+str(end_y-22)+'" stroke="#183653" marker-end="url(#'+marker+')"/><ellipse data-decoration="end" data-terminal-step-id="'+esc(sid)+'" cx="'+str(x)+'" cy="'+str(end_y)+'" rx="145" ry="22" fill="white" stroke="#183653"/>'+label(x,end_y+5,'本图结束 · 步骤 '+str(step_index),True))
+    if not entries: out.append(label(width/2,45,'旧稿：入口和步骤类型未确认'))
     out.append('</svg>')
     return ''.join(out)
 
+
+def orthogonal_segments(path):
+    """Read the renderer's explicit M/H/V syntax; reject unverifiable geometry."""
+    tokens=re.findall(r'([MHV])([^MHV]+)',path)
+    if not tokens or ''.join(command+values for command,values in tokens)!=path:
+        raise ValueError('READER_GRAPH_INVALID：业务边不是可核验的正交路径。')
+    point=None; segments=[]
+    for command,values in tokens:
+        numbers=[float(v) for v in values.split()]
+        if command=='M':
+            if len(numbers)!=2 or point is not None: raise ValueError('READER_GRAPH_INVALID：路径起点错误。')
+            point=tuple(numbers); continue
+        if point is None or len(numbers)!=1: raise ValueError('READER_GRAPH_INVALID：路径坐标错误。')
+        end=(numbers[0],point[1]) if command=='H' else (point[0],numbers[0])
+        segments.append((point,end)); point=end
+    return segments
+
+
+def segment_intersects_box(segment,box):
+    (x1,y1),(x2,y2)=segment; left,top,right,bottom=box
+    if x1==x2:
+        return left<x1<right and max(min(y1,y2),top)<min(max(y1,y2),bottom)
+    return top<y1<bottom and max(min(x1,x2),left)<min(max(x1,x2),right)
+
+
+def verify_geometry(root):
+    """Reject any business edge crossing a non-endpoint node or end ellipse.
+
+    Rectangles are exact; diamond and end-ellipse bounds are conservative.
+    This checks the serialized path, independently of the layout route label.
+    """
+    boxes={}; ends=[]
+    for element in root.iter():
+        sid=element.attrib.get('data-step-id')
+        if sid:
+            shape=next((child for child in element if child.tag.rsplit('}',1)[-1] in {'rect','polygon'}),None)
+            if shape is None: raise ValueError('READER_GRAPH_INVALID：步骤没有可核验节点形状。')
+            if shape.tag.endswith('rect'):
+                x,y,w,h=(float(shape.attrib[f]) for f in ['x','y','width','height']); box=(x,y,x+w,y+h)
+            else:
+                points=[tuple(map(float,pair.split(','))) for pair in shape.attrib['points'].split()]
+                box=(min(x for x,y in points),min(y for x,y in points),max(x for x,y in points),max(y for x,y in points))
+            boxes[sid]=box
+        if element.attrib.get('data-decoration')=='end':
+            x,y,rx,ry=(float(element.attrib[f]) for f in ['cx','cy','rx','ry']); ends.append((x-rx,y-ry,x+rx,y+ry))
+    for edge in root.iter():
+        if 'data-edge-from' not in edge.attrib: continue
+        paths=[child for child in edge if child.tag.endswith('path')]
+        if len(paths)!=1: raise ValueError('READER_GRAPH_INVALID：业务边缺少唯一可核验路径。')
+        endpoints={edge.attrib['data-edge-from'],edge.attrib['data-edge-to']}
+        obstacles=[box for sid,box in boxes.items() if sid not in endpoints]+ends
+        for segment in orthogonal_segments(paths[0].attrib['d']):
+            if any(segment_intersects_box(segment,box) for box in obstacles):
+                raise ValueError('READER_GRAPH_INVALID：业务边横穿非端点节点或真实结束标记。')
+    return True
 
 
 def verify_graph(svg, cap):
@@ -176,8 +275,13 @@ def verify_graph(svg, cap):
     actual_nodes = Counter(e.attrib['data-step-id'] for e in root.iter() if 'data-step-id' in e.attrib)
     expected_edges = Counter((s['id'], e['condition'], e['to']) for s in cap['process'] for e in s['transitions'])
     actual_edges = Counter((e.attrib['data-edge-from'], e.attrib['data-condition'], e.attrib['data-edge-to']) for e in root.iter() if 'data-edge-from' in e.attrib)
-    if actual_nodes != expected_nodes or actual_edges != expected_edges:
+    expected_entries = Counter(cap.get('entry_step_ids', []))
+    actual_entries = Counter(e.attrib.get('data-entry-step-id') for e in root.iter() if e.attrib.get('data-decoration') == 'entry')
+    expected_terminals = Counter(s['id'] for s in cap['process'] if not s['transitions'])
+    actual_terminals = Counter(e.attrib.get('data-terminal-step-id') for e in root.iter() if e.attrib.get('data-decoration') == 'end')
+    if actual_nodes != expected_nodes or actual_edges != expected_edges or actual_entries != expected_entries or actual_terminals != expected_terminals:
         raise ValueError('READER_GRAPH_INVALID：SVG 节点或业务边未与同源流程守恒。')
+    verify_geometry(root)
     return True
 
 
@@ -190,11 +294,11 @@ def flow(cap, view, markdown=False):
         out = ['![同源传统流程图](' + filename + ')\n']
     else:
         out = ['<div class="svg-scroll">' + svg + '</div><p><a href="' + filename + '">打开本地流程图</a></p>']
-    out.append('<p>图例：椭圆表示开始或真实终止，矩形表示处理，菱形表示判断；箭头文字是转移条件，回路线保留原方向。</p>')
+    out.append('<p>图例：椭圆表示本图入口或无后继的图末位置，矩形表示处理，菱形表示判断；图末不自动证明真实业务终止，须结合来源与未知说明判断。箭头文字是转移条件，回路线保留原方向。</p>')
     out.append('<p>' + esc('进入条件：' + cap.get('entry_description', '旧稿未提供，不猜入口。')) + '</p>')
     out.append('<h3>处理 Process</h3>')
     for step in cap['process']:
-        out.append('<article id="' + safe_id(view + '/' + step['id']) + '"><h4>' + esc(step['label']) + '</h4><table><tr><th>输入</th><td>' + esc(text(step.get('inputs', ['旧稿未提供']))) + '</td></tr><tr><th>具体动作</th><td>' + esc(step['description']) + '</td></tr><tr><th>结果</th><td>' + esc(step.get('result', '旧稿未提供')) + '</td></tr><tr><th>后续条件</th><td>' + esc(text([e['condition'] + ' → ' + e['to'] for e in step['transitions']]) if step['transitions'] else '真实终止步骤，无后继转移。') + '</td></tr><tr><th>来源 / 推断 / 未知</th><td>' + esc(text({f: step.get(f, []) for f in ('source_refs', 'inference', 'unknowns')})) + '</td></tr></table><a href="' + (filename if markdown else '') + '#' + safe_id(view + '/graph/' + step['id']) + '">返回本图步骤节点</a></article>')
+        out.append('<article id="' + safe_id(view + '/' + step['id']) + '"><h4>' + esc(step['label']) + '</h4><table><tr><th>输入</th><td>' + esc(text(step.get('inputs', ['旧稿未提供']))) + '</td></tr><tr><th>具体动作</th><td>' + esc(step['description']) + '</td></tr><tr><th>结果</th><td>' + esc(step.get('result', '旧稿未提供')) + '</td></tr><tr><th>后续条件</th><td>' + esc(text([e['condition'] + ' → ' + e['to'] for e in step['transitions']]) if step['transitions'] else '本图未声明后继转移；真实流程是否在此终止仍须按来源确认。') + '</td></tr><tr><th>来源 / 推断 / 未知</th><td>' + esc(text({f: step.get(f, []) for f in ('source_refs', 'inference', 'unknowns')})) + '</td></tr></table><a href="' + (filename if markdown else '') + '#' + safe_id(view + '/graph/' + step['id']) + '">返回本图步骤节点</a></article>')
     out.append('<p>' + esc('终止与继续：' + text(cap.get('termination', '旧稿未提供；不推定持续或结束条件。'))) + '</p>')
     return '\n'.join(out)
 

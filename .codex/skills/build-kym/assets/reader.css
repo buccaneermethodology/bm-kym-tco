@@ -5,3 +5,23 @@
 .svg-scroll { overflow-x:auto; border:1px solid #ccd5df; background:#f5f7f9; margin:1rem 0; }
 .svg-scroll svg { display:block; width:auto; max-width:none; height:auto; }
 .capability article { scroll-margin-top:1rem; }
+
+/* Keep the full source tree and rule details readable on narrow screens. */
+@media(max-width:600px){
+  main{padding:0 .5rem}
+  section{padding:.65rem}
+  section,details,article,figure,.table-scroll,.svg-scroll{min-width:0;max-width:100%}
+  details{padding:.25rem .35rem}
+  summary{padding:.45rem .2rem;overflow-wrap:anywhere}
+  h1,h2,h3,h4,a,code,pre{overflow-wrap:anywhere}
+  figure{margin:.65rem 0}
+  table{display:block;min-width:0;max-width:100%;overflow-x:auto}
+  th,td{min-width:8rem;padding:.55rem}
+  .table-scroll table{display:table;min-width:730px}
+}
+
+/* Tables scroll locally at every viewport width, including tablet layouts. */
+table{display:block;min-width:0;max-width:100%;overflow-x:auto}
+th,td{min-width:8rem}
+.table-scroll{min-width:0;max-width:100%}
+.table-scroll table{display:table;min-width:730px}

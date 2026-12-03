@@ -11,6 +11,11 @@ from .common import ContractError
 
 
 SCHEMA_FILES = {
+    "analysis_input_index": "analysis_input_index_v1.schema.json",
+    "analysis_output_binding": "analysis_output_binding_v1.schema.json",
+    "reader_analysis_index": "reader_analysis_index_v1.schema.json",
+    "target_source_interpretation": "target_source_interpretation_v1.schema.json",
+    "target_source_review": "target_source_review_v1.schema.json",
     "config": "project_config_v1.schema.json",
     "source_manifest": "source_manifest_v1.schema.json",
     "source_manifest_v2": "source_manifest_v2.schema.json",

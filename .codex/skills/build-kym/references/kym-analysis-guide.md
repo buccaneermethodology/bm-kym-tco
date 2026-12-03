@@ -35,3 +35,13 @@ Do not use latest-answer-wins. Preserve disputed or unresolved claims with prove
 ## Candidate-only review
 
 Run `kym lint` and bundled `scripts/audit_candidate.py` before candidate readiness. Both are read-only/model-free and never create accepted-state artifacts. Errors block; strict high-confidence findings need fix/waiver. Clean validation, audit, Golden similarity, or Markdown never equals accepted state.
+
+## 旧结论与TP贡献
+
+先按[修订分析合同](revision-relations.md)形成结论/影响/关系表，再出阅读。旧与当前上下文分开，authority/time与适用范围不互相代替。direct回答谁承担具体要求；support说明为何对该要求必需及只贡献哪一段；无贡献不强连，未覆盖显式gap。不能由相同ID、关键词或共享来源交集直接推定贡献。
+
+## 规则条件的范围与来源复核
+
+规则正文、TP整体要求、候选解释和原执行事实分别保留。条件拆分不把closure minimum改成知识全complete，不把source允许的替代锚删掉，不把“尽量保持”改成无条件承诺；源内限定和例外须一起进入条件。唯一实际效果、回滚/拒绝、父独有条件和unknown/coverage分轴逐项检查，不能靠正常例概括全部义务。
+
+来源不充分给具体locator缺口；实现未知不等未实现，旧规范不当新执行。关联目标可与M rule是不同statement，关系边不改变canonical挂靠；Target合法引用本地rule仍不移走局部内容。遵循[规则场景合同](rule-scenario-trace.md)的原生context和精确role边，未审自然语言authority或必要性不能由JSON shape替代。

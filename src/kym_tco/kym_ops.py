@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import copy
 import re
 import subprocess
@@ -636,9 +638,17 @@ def _reader_source_inventory(document: dict[str, Any], root: Path) -> list[dict[
     return inventory
 
 
-def render_kym(document: dict[str, Any], root: Path) -> str:
+def render_kym(document: dict[str, Any], root: Path, *, analysis_projection=None) -> str:
     statements = {item["id"]: item for item in document["statements"]}
     inventory = _reader_source_inventory(document, root)
+    projection = None
+    if analysis_projection is not None:
+        from .revision_relations import ProjectionSnapshot
+        if not isinstance(analysis_projection, ProjectionSnapshot):
+            raise ContractError('ANALYSIS_PROJECTION_REQUIRED')
+        projection = json.loads(analysis_projection.raw)
+        if projection.get('product_id') != document['product_id'] or projection.get('semantic_review') != 'not_observed':
+            raise ContractError('ANALYSIS_PROJECTION_IDENTITY')
     lines = [
         f"# KYM：{document['product_id']} ({document['revision']})",
         "",
@@ -671,7 +681,21 @@ def render_kym(document: dict[str, Any], root: Path) -> str:
         lines.append(f"{'  ' * depth}- {node['title']}")
         for statement_id in node["statement_refs"]:
             item = statements[statement_id]
-            lines.append(f"{'  ' * (depth + 1)}- {item['text']}")
+            text = item['text']
+            if projection is not None:
+                if item.get('support_status') == 'superseded' or item.get('temporal_status') == 'past':
+                    label = '历史记录／不作当前结论'
+                elif item.get('support_status') in ('disputed', 'unresolved'):
+                    label = '仍有争议／未解决'
+                elif item.get('temporal_status') == 'future':
+                    label = '未来陈述'
+                else:
+                    label = '登记为当前；适用性另核'
+                replacements = [x['id'] for x in document['statements'] if statement_id in x.get('supersedes', [])]
+                text = f"【{label}】〔{statement_id}〕{text}"
+                if replacements:
+                    text += '（接替陈述：' + '、'.join(sorted(replacements)) + '）'
+            lines.append(f"{'  ' * (depth + 1)}- {text}")
         for child in node["children"]:
             visit(child, depth + 1)
 
@@ -685,6 +709,40 @@ def render_kym(document: dict[str, Any], root: Path) -> str:
             lines.append("")
             lines.append(f"Claim ceiling：{target['claim_ceiling']}")
             lines.append("")
+    if projection is not None:
+        from html import escape as escape_html
+
+        def gap_text(value):
+            text = re.sub(r'\s+', ' ', escape_html(value))
+            return re.sub(r'([\\`*_\[\]|])', r'\\\1', text)
+
+        lines.extend(['', '## 目标要求与能力关系', '', '关联表达直接责任、支撑和缺口，不表示要求已履行或验收通过。', ''])
+        for target in projection['targets']:
+            lines.append('- 目标：' + target['target_profile_id'])
+            for requirement in target['requirements']:
+                rid = requirement['requirement_ref']['id']
+                lines.append('  - 要求：' + statements[rid]['text'] + '〔' + rid + '〕')
+                ids = set(requirement['direct_relation_ids'] + requirement['support_relation_ids'])
+                for relation in projection['relations']:
+                    if relation['id'] not in ids:
+                        continue
+                    label = '直接责任' if relation['relation'] == 'direct' else '支撑'
+                    cap = relation['capability_ref']
+                    lines.append('    - ' + label + '：' + cap['namespace'] + '/' + cap['id'] + '；' + relation['behavior'] + '；依据：' + relation['rationale'])
+                for gap in projection['gaps']:
+                    if gap['id'] in requirement['gap_ids']:
+                        lines.append('    - 未覆盖〔' + gap_text(gap['id']) + '〕（目标 ' + gap_text(gap['target_profile_id']) + '；要求 ' + gap_text(gap['requirement_ref']['id']) + '）：' + gap_text(gap['reason']))
+                        lines.append('      - 补齐动作：' + gap_text(gap['next_action']))
+        if projection['conclusion_reviews']:
+            lines.extend(['', '## 结论复核与历史', ''])
+            labels = {'retain':'保留', 'historical':'历史', 'superseded':'旧结论已接替', 'coexist':'范围并存', 'disputed':'仍有争议'}
+            states = {x['disposition_id']: x['current_scope_state'] for x in projection['disposition_registry']}
+            scope_labels = {'matches':'结构适用，仍须核观察与权威', 'unknown':'适用性未知', 'not_listed':'未声明适用于当前', 'mismatch':'适用条件矛盾'}
+            for review in projection['conclusion_reviews']:
+                old = '、'.join(x['id'] for x in review['old_statement_refs']) or '无旧观察'
+                new = '、'.join(x['id'] for x in review['new_statement_refs'])
+                state = scope_labels.get(states.get(review['disposition_id']), '适用性未知')
+                lines.append('- ' + review['disposition_id'] + '：' + labels[review['decision']] + '；' + old + ' → ' + new + '；' + state)
     rendered = "\n".join(lines).rstrip() + "\n"
     validate_reader_markdown(rendered)
     return rendered

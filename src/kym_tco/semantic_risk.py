@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import tempfile
+from contextlib import contextmanager
 import re
 from pathlib import Path
 from typing import Any
@@ -286,7 +288,9 @@ def _source_documents(document: dict[str, Any], root: Path) -> list[str]:
                 snapshot_bytes = snapshot_path.read_bytes()
                 if manifest.get("digest") != digest_bytes(snapshot_bytes):
                     continue
-                texts.append(snapshot_bytes.decode("utf-8"))
+                text=snapshot_bytes.decode("utf-8")
+                from .target_source_interpretation import is_control_source
+                if not is_control_source(text): texts.append(text)
         except (ContractError, OSError, ValueError):
             continue
     return texts
@@ -472,12 +476,139 @@ def _profile_label_declared(unit: str, label: str) -> bool:
         or normalized[len(label)] in ' \t:：，,。；;\"\'”」）)]')
 
 
+# Open assistant→user dialogue never establishes Target authority by regex.
+# Explicit declarations in genuine user turns retain the original direct path.
+CHAT_ROLE_RE = re.compile(r"^#{1,6}\s*(user|assistant|chatgpt|system|developer)\s*$", re.I | re.M)
+
+
+def _chat_target_sources(source: str) -> tuple[dict[str, str], list[str]]:
+    roles=list(CHAT_ROLE_RE.finditer(source))
+    if not roles:return {},[source]
+    return {},[source[role.end():roles[i+1].start() if i+1<len(roles) else len(source)].strip()
+               for i,role in enumerate(roles) if role.group(1).lower()=='user']
+
+
+def _enduring_stance_unsettled(text: str) -> bool:
+    """新句式仅按完整立场附注分类，不把业务“提交提案”等动作当待决。"""
+    if _target_stance_unsettled(text):
+        return True
+    stance = re.compile(
+        r"^(?:(?:当前|目前|现在|暂时|仅|只|仍|尚|均|都|还)\s*)*"
+        r"(?:(?:是|为|属|属于|处于|作为|算作|在)\s*)?"
+        r"(?:(?:一项|一个|个)\s*)?"
+        r"(?:提案|提议|草案|拟议|建议|未决|待定|待确认|未确认|尚未确认|待审|pending|unconfirmed)"
+        r"(?:状态|阶段|项)?$", re.I)
+    return any(stance.fullmatch(clause.strip())
+               for clause in re.split(r"[，,；;（()）\[\]【】]", text))
+
+
+def _enduring_followup_limits(text: str, names: list[str]) -> tuple[bool, set[str]]:
+    """只读紧随的组级/本项具名立场；无关业务未知不能撤回目标声明。"""
+    blocked: set[str] = set()
+    group_blocked = False
+    group = re.compile(r"(?:这些|上述|以上|全部|这|该)(?:[一二两三四五六七八九十1-9]+[个项])?(?:长期)?目标")
+    ordinals = {str(i): i for i in range(1, 11)}
+    ordinals.update(dict(zip("一二三四五六七八九十", range(1, 11))))
+    for statement in re.split(r"[。.!?！？\n]", text):
+        statement = statement.strip()
+        if not statement:
+            continue
+        found = group.search(statement)
+        if found:
+            stance = statement[:found.start()] + statement[found.end():]
+            group_blocked = group_blocked or _enduring_stance_unsettled(stance)
+            continue
+        addressed = False
+        for index, name in enumerate(names, 1):
+            match = re.match(r"^" + re.escape(name) + r"\s*[:：，,]?\s*(.*)$", statement)
+            ordinal = re.match(r"^第([一二三四五六七八九十]|10|[1-9])项(?:目标)?\s*[:：，,]?\s*(.*)$", statement)
+            if match or ordinal and ordinals[ordinal.group(1)] == index:
+                addressed = True
+                stance = match.group(1) if match else ordinal.group(2)
+                if _enduring_stance_unsettled(stance):
+                    blocked.add(name)
+        if not addressed:
+            break
+    return group_blocked, blocked
+
+
+def _enduring_target_declarations(text: str) -> tuple[list[dict[str, Any]], str]:
+    """提取限定的具名产品长期目标；不修改角色、原件或创建批准。"""
+    rows: list[dict[str, Any]] = []
+    spans: list[tuple[int, int]] = []
+    count_pattern = r"(?:多个|(?:10|[1-9一二两三四五六七八九十])[个项])"
+    candidate = re.compile(r"(?P<intro>[^:：]{0,100}" + count_pattern + r"长期目标)\s*[:：](?P<body>.*)")
+    affirmative = re.compile(r"\s*(?P<subject>[^，,:：；;“”\"'<>#]{0,40}?(?:系统|产品|服务))\s*(?:有|具有)\s*(?P<count>" + count_pattern + r")长期目标\s*")
+    scope_block = re.compile(r"本次|本轮|本阶段|阶段|任务|试验|实验|测试|experiment|trial|session|worktree|Stage\s*Plan|Goal|proposal|draft|pending|unconfirmed|提案|草案|拟议|暂定|待确认|未确认|尚未确认|未决|示例|举例|例如|引用|据称|据说|声称|认为|建议|考虑|是否|能否|要不要|假设|如果|假如|倘若|假使|要是|一旦|只要|除非|(?:^|[，,\s])(?:若|当(?!前))|计划|曾经|历史|旧版|另一个|其他|v[0-9]|版本|输入", re.I)
+    counts = dict(zip("一二三四五六七八九十", range(1, 11))); counts['两'] = 2
+    previous = ''
+    for match in re.finditer(r"(?P<unit>[^。.!?！？\n]+)(?P<terminal>[。.!?！？\n]|$)", text):
+        unit = match.group('unit').strip(); declaration = candidate.fullmatch(unit)
+        if declaration is None:
+            previous = unit
+            continue
+        intro = declaration.group('intro')
+        # 仅隔离本新增句式；旧标题块里无主体的普通目标说明仍走原路径。
+        if not re.search(r"系统|产品|服务|Goal|trial|任务|试验", intro, re.I):
+            previous = unit
+            continue
+        spans.append((match.start(), match.end()))
+        head = affirmative.fullmatch(intro)
+        headings: list[tuple[int, str]] = []
+        for heading in re.finditer(r"^(#{1,6})\s+(.+)$", text[:match.start()], re.M):
+            level = len(heading.group(1))
+            while headings and headings[-1][0] >= level:
+                headings.pop()
+            headings.append((level, heading.group(2)))
+        inherited_scope = any(scope_block.search(title) or _enduring_stance_unsettled(title) for _, title in headings)
+        example_lead = bool(re.search(r"^(?:举例|示例|例如|引用)|(?:以下|下述|下面|如下).*(?:举例|示例|引用|提案)|(?:举例|示例|引用|提案).*(?:以下|下述|下面|如下)", previous))
+        subject = head.group('subject') if head is not None else ''
+        subject_ambiguous = (len(re.findall(r'系统|产品|服务', subject)) != 1
+            or bool(re.search(r'以及|和|与|及|或|、|/|&', subject)))
+        subject_negative = bool(re.search(r'并非|不是|不算|不属于|并未|没有|未必|不一定|^(?:非|未|不)|\b(?:not|no|never)\b', subject))
+        if head is None or subject_ambiguous or subject_negative or scope_block.search(subject) or inherited_scope or example_lead or match.group('terminal') in ('?', '？'):
+            previous = unit
+            continue
+        body = declaration.group('body')
+        items = [item.strip() for item in re.split(r"[；;]", body)]
+        count = head.group('count')
+        expected = None if count == '多个' else (int(count[:-1]) if count[:-1].isdigit() else counts[count[:-1]])
+        if any(not item for item in items) or (expected is None and len(items) < 2) or (expected is not None and len(items) != expected):
+            previous = unit
+            continue
+        names = [re.split(r"[，,:：（(\[【]", item, maxsplit=1)[0].strip(' \t\"\'“”「」') for item in items]
+        normalized = [_normalize_text(name) for name in names]
+        if any(not name for name in names) or len(set(normalized)) != len(names):
+            previous = unit
+            continue
+        group_blocked, blocked_names = _enduring_followup_limits(text[match.end():], names)
+        for item, name, norm in zip(items, names, normalized):
+            unsettled = group_blocked or name in blocked_names or _enduring_stance_unsettled(item)
+            rows.append({'subject': _normalize_text(head.group('subject')), 'name': norm,
+                'item': _normalize_text(item), 'start': match.start(), 'end': match.end(), 'blocked': unsettled})
+        previous = unit
+    remainder = text
+    for start, end in reversed(spans):
+        remainder = remainder[:start] + ' ' + remainder[end:]
+    return rows, remainder
+
+
 def _profile_source_authority(profile: dict[str, Any], sources: list[str]) -> bool:
     """每个目标必须关联自己的肯定来源；关键词或另一目标不能代授。"""
     label = _normalize_text(str(profile.get("label", "")))
     objective = _normalize_text(str(profile.get("objective", "")))
     if not label:
         return False
+    chat_sources = [_chat_target_sources(source) for source in sources]
+    sources = [unit for _, units in chat_sources for unit in units]
+    enduring = [_enduring_target_declarations(source) for source in sources]
+    declarations = [row for rows, _ in enduring for row in rows if not row['blocked']]
+    if len({row['subject'] for rows, _ in enduring for row in rows}) == 1:
+        for row in declarations:
+            anchored = label == row['name'] or objective == row['name']
+            if anchored and label in row['item'] and objective and objective in row['item']:
+                return True
+    sources = [remainder for _, remainder in enduring]
     collective = [_collective_target_declarations(source) for source in sources]
     if any(label in declared for declared, _ in collective):
         return True
@@ -654,8 +785,14 @@ def _audit_kym_target_profiles(
     document: dict[str, Any],
     root: Path,
     base: dict[str, Any] | None = None,
+    *, target_review_context=None, _verified_source_profile_ids=None,
 ) -> list[Finding]:
     findings: list[Finding] = []
+    supported=frozenset() if _verified_source_profile_ids is None else _verified_source_profile_ids
+    has_source_review = target_review_context is not None or _verified_source_profile_ids is not None
+    if target_review_context is not None:
+        from .target_source_interpretation import verified_profile_ids
+        supported=verified_profile_ids(target_review_context,root.parent.parent,root.name,document)
     source_corpus = _source_corpus(document, root)
     source_documents = _source_documents(document, root) or [source_corpus]
     normalized_source = _normalize_text(source_corpus)
@@ -668,16 +805,18 @@ def _audit_kym_target_profiles(
         if profile.get("id")
     }
 
-    # Candidate output cannot create its own Target authority. A byte-for-value
-    # preserved base Profile is accepted as revision preservation; every new or
-    # changed Profile must be explicitly and field-by-field supported by the
-    # registered current source snapshots.
+    # Without an explicit context, preserve the existing direct/exact-base path.
+    # With a context, its current per-profile verdict is a necessary condition;
+    # legacy declarations or base preservation cannot override a blocked verdict.
+    # All ordinary raw field/source gates still apply on that explicit path.
     for profile in profiles:
         profile_id = str(profile.get("id", "target-profile"))
-        if profile_id in base_profiles and profile == base_profiles[profile_id]:
+        if not has_source_review and profile_id in base_profiles and profile == base_profiles[profile_id]:
             continue
         unsupported_fields: list[str] = []
-        if not _profile_source_authority(profile, source_documents):
+        authority = (profile_id in supported if has_source_review
+                     else _profile_source_authority(profile, source_documents))
+        if not authority:
             unsupported_fields.append("target_authority")
         for field in ("label", "objective"):
             value = str(profile.get(field, "")).strip()
@@ -1296,11 +1435,126 @@ def _audit_kym_roles(document: dict[str, Any]) -> list[Finding]:
     return findings
 
 
-def audit_kym_candidate(
+def _audit_kym_control_primary_sources(document,root):
+    from .target_source_interpretation import is_control_source
+    controls=set()
+    for ref in document.get('source_manifest_refs',[]):
+        try:
+            manifest=load_json(resolved_within(root,ref,'source manifest'))
+            raw=resolved_within(root,manifest['snapshot_ref'],'source snapshot').read_text(encoding='utf-8')
+            if is_control_source(raw):controls.add(manifest['source_id'])
+        except (ContractError,OSError,ValueError,KeyError):continue
+    return [_finding('KYM_CONTROL_RECORD_PRIMARY_SOURCE_FORBIDDEN','error','kym','/statements/'+s['id'],[s['id']],
+        'Target解释/review控制记录不能成为statement的原始primary source。',{},confidence='high',resolution_required=True)
+        for s in document.get('statements',[]) if any(r.get('source_id') in controls for r in s.get('source_refs',[]))]
+
+
+@contextmanager
+def _captured_analysis_view(workspace, product_id, bundle):
+    """现有语义/渲染逻辑只读捕获副本，原workspace仅提供显式运行配置。"""
+    from .analysis_transport import CapturedBundle
+    if not isinstance(bundle, CapturedBundle) or bundle.product_id != product_id or bundle.phase != 'input-draft':
+        raise ContractError('ANALYSIS_BUNDLE_IDENTITY: 需要同产品实际输入快照')
+    root = project_root(workspace.resolve(), product_id)
+    policy_raw = (root / 'config.json').read_bytes()
+    with tempfile.TemporaryDirectory(prefix='kym-captured-analysis-') as name:
+        view_workspace = Path(name)
+        view_root = view_workspace / '.kym-tco' / product_id
+        view_root.mkdir(parents=True)
+        by_role = {}
+        for snapshot in bundle.components:
+            if snapshot.path_scope == 'workspace':
+                destination = view_workspace / snapshot.relative_path
+            elif snapshot.path_scope == 'product_root':
+                destination = view_root / snapshot.relative_path
+            else:
+                raise ContractError('ANALYSIS_INPUT_SCOPE: 输入快照scope不允许')
+            if digest_bytes(snapshot.raw) != 'sha256:' + snapshot.sha256:
+                raise ContractError('ANALYSIS_CAPTURE_DRIFT: 快照原字节摘要不符')
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.exists() and destination.read_bytes() != snapshot.raw:
+                raise ContractError('ANALYSIS_CAPTURE_CONFLICT: 同路径不同原件')
+            destination.write_bytes(snapshot.raw)
+            by_role[snapshot.role] = destination
+        config = view_root / 'config.json'
+        if config.exists() and config.read_bytes() != policy_raw:
+            raise ContractError('ANALYSIS_POLICY_CONFLICT: 输入占用运行配置路径')
+        config.write_bytes(policy_raw)
+        yield view_workspace, view_root, by_role, digest_bytes(policy_raw)
+
+
+def audit_kym_candidate(workspace: Path, product_id: str, candidate_path: Path,
+                        base_path: Path | None = None, *, target_review_context=None,
+                        analysis_bundle=None) -> dict[str, Any]:
+    if analysis_bundle is None:
+        return _audit_kym_candidate_sources(workspace, product_id, candidate_path, base_path,
+            target_review_context=target_review_context)
+    from .analysis_transport import audit_bundle, analysis_identity
+    if analysis_bundle.product_id != product_id or analysis_bundle.phase != 'input-draft':
+        raise ContractError('ANALYSIS_BUNDLE_IDENTITY: lint只能消费本产品input-draft')
+    def original_path(item):
+        return ((workspace / item.relative_path) if item.path_scope == 'workspace'
+            else project_root(workspace, product_id) / item.relative_path).resolve()
+    original = {item.role: item for item in analysis_bundle.components}
+    if Path(candidate_path).resolve() != original_path(original['draft']):
+        raise ContractError('ANALYSIS_DRAFT_ARGUMENT_MISMATCH')
+    if (base_path is None) != ('base' not in original) or (base_path is not None and Path(base_path).resolve() != original_path(original['base'])):
+        raise ContractError('ANALYSIS_BASE_ARGUMENT_MISMATCH')
+    analysis_audit = audit_bundle(analysis_bundle)
+    verified = None
+    if target_review_context is not None:
+        from .target_source_interpretation import verified_profile_ids
+        draft = next(x.raw for x in analysis_bundle.components if x.role == 'draft')
+        verified = verified_profile_ids(target_review_context, workspace, product_id, json.loads(draft))
+    with _captured_analysis_view(workspace, product_id, analysis_bundle) as (view, root, paths, policy_digest):
+        report = _audit_kym_candidate_sources(view, product_id, paths['draft'], paths.get('base'),
+            _verified_source_profile_ids=verified)
+    extra = []
+    for item in analysis_audit.report['findings']:
+        value = dict(item)
+        value.setdefault('artifact_kind', 'analysis')
+        value.setdefault('path', '/')
+        value.setdefault('subject_ids', [])
+        value.setdefault('message', value['code'])
+        value.setdefault('evidence', {})
+        value.setdefault('confidence', 'high')
+        value.setdefault('resolution_required', value['severity'] == 'error')
+        value.setdefault('current_node_ids', [])
+        value.setdefault('suggested_node_ids', [])
+        extra.append(value)
+    if 'base' in original:
+        before = json.loads(original['base'].raw)
+        after = json.loads(original['draft'].raw)
+        body = json.loads(original['relations'].raw)
+        semantic_before = {k: v for k, v in before.items() if k not in ('revision', 'base_revision', 'created_at')}
+        semantic_after = {k: v for k, v in after.items() if k not in ('revision', 'base_revision', 'created_at')}
+        if semantic_before != semantic_after:
+            reviews = body['conclusion_reviews']
+            impacts = body['impact_dispositions']
+            old_statements = {x['id']: x for x in before['statements']}
+            new_statements = {x['id']: x for x in after['statements']}
+            changed = {key for key in old_statements.keys() | new_statements.keys()
+                if old_statements.get(key) != new_statements.get(key)}
+            reviewed = {r['id'] for review in reviews for r in review['old_statement_refs'] + review['new_statement_refs']}
+            if not reviews or not impacts or not changed <= reviewed:
+                extra.append(_finding('ANALYSIS_REVISION_REVIEW_REQUIRED', 'error', 'analysis',
+                    '/conclusion_reviews', sorted(changed - reviewed),
+                    '正常修订必须显式对账实际语义变化及受影响入口，零处置不能代替复核。',
+                    {'changed_statement_ids': sorted(changed), 'reviewed_statement_ids': sorted(reviewed)}))
+    report['findings'] = _sorted_findings(report['findings'] + extra)
+    report['error_count'] = sum(x['severity'] == 'error' for x in report['findings'])
+    report['warning_count'] = sum(x['severity'] == 'warning' for x in report['findings'])
+    report['analysis'] = {'input_identity': analysis_identity(analysis_bundle),
+        'audit': analysis_audit.report, 'runtime_policy_digest': policy_digest}
+    return report
+
+
+def _audit_kym_candidate_sources(
     workspace: Path,
     product_id: str,
     candidate_path: Path,
     base_path: Path | None = None,
+    *, target_review_context=None, _verified_source_profile_ids=None,
 ) -> dict[str, Any]:
     root = project_root(workspace, product_id)
     candidate = load_json(candidate_path)
@@ -1325,7 +1579,9 @@ def audit_kym_candidate(
     findings.extend(_audit_kym_roles(candidate))
     findings.extend(_audit_kym_semantic_placement(candidate))
     preservation_base = _canonical_revision_base(root, candidate, base, base_path)
-    findings.extend(_audit_kym_target_profiles(candidate, root, preservation_base))
+    findings.extend(_audit_kym_target_profiles(candidate, root, preservation_base,
+        target_review_context=target_review_context, _verified_source_profile_ids=_verified_source_profile_ids))
+    findings.extend(_audit_kym_control_primary_sources(candidate,root))
     findings.extend(_audit_kym_business_rules_shape(candidate))
     findings.extend(_audit_kym_cross_project_isolation(candidate, root))
     if candidate_schema_error is not None and not any(

@@ -1,0 +1,417 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "kym_tco.reader_analysis_index.v1"
+    },
+    "phase": {
+      "const": "reader-input"
+    },
+    "analysis_set_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "enum": [
+        "relations-only",
+        "relations-and-rules"
+      ]
+    },
+    "package_manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "package_checksum": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "artifact_index": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "actual_revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "lineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "output_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "detail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "relations": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "rule_trace": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path_scope": {
+              "enum": [
+                "workspace",
+                "product_root",
+                "package_dir",
+                "reader_input"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "byte_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "path_scope",
+            "path",
+            "byte_sha256"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path_scope": {
+              "enum": [
+                "workspace",
+                "product_root",
+                "package_dir",
+                "reader_input"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "byte_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "path_scope",
+            "path",
+            "byte_sha256"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "captures": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "evidence",
+              "trace-detail",
+              "registry-source"
+            ]
+          },
+          "ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path_scope": {
+                "enum": [
+                  "workspace",
+                  "product_root",
+                  "package_dir",
+                  "reader_input"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "byte_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "path_scope",
+              "path",
+              "byte_sha256"
+            ]
+          },
+          "alias_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "role",
+          "kind",
+          "ref",
+          "alias_of"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "phase",
+    "analysis_set_id",
+    "product_id",
+    "mode",
+    "package_manifest",
+    "package_checksum",
+    "artifact_index",
+    "actual_revision",
+    "lineage",
+    "output_binding",
+    "detail",
+    "relations",
+    "rule_trace",
+    "registry",
+    "captures"
+  ]
+}

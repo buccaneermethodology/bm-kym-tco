@@ -1,0 +1,2178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "kym_tco.revision_relations_body.v1"
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requirement_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "namespace": {
+                "enum": [
+                  "kym_statement"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "namespace",
+              "id"
+            ]
+          },
+          "capability_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "namespace": {
+                "enum": [
+                  "kym_node",
+                  "tco_m"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "namespace",
+              "id"
+            ]
+          },
+          "relation": {
+            "enum": [
+              "direct",
+              "support"
+            ]
+          },
+          "behavior": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "basis_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "enum": [
+                    "kym_statement"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "namespace",
+                "id"
+              ]
+            }
+          },
+          "inference": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "contribution_scope": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "uncovered": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "dependency_kind": {
+            "enum": [
+              "input",
+              "precondition",
+              "constraint",
+              "acceptance",
+              "none"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "target_profile_id",
+          "requirement_ref",
+          "capability_ref",
+          "relation",
+          "behavior",
+          "rationale",
+          "basis_refs",
+          "inference",
+          "contribution_scope",
+          "uncovered",
+          "dependency_kind"
+        ]
+      }
+    },
+    "conclusion_reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "old_context": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "run_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input_ids": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "scope_ids": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "authority": {
+                "type": "string",
+                "minLength": 1
+              },
+              "observed_at": {
+                "type": "string",
+                "minLength": 1
+              },
+              "claim_ceiling": {
+                "type": "string",
+                "minLength": 1
+              },
+              "run_comparability": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "same_closure",
+                      "different_closure",
+                      "unknown"
+                    ]
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "basis_refs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "namespace": {
+                          "enum": [
+                            "kym_statement"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "id"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "rationale",
+                  "basis_refs"
+                ]
+              },
+              "environment": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "subject",
+              "version",
+              "run_id",
+              "input_ids",
+              "scope_ids",
+              "authority",
+              "observed_at",
+              "claim_ceiling",
+              "run_comparability",
+              "environment"
+            ]
+          },
+          "new_context": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "run_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input_ids": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "scope_ids": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "authority": {
+                "type": "string",
+                "minLength": 1
+              },
+              "observed_at": {
+                "type": "string",
+                "minLength": 1
+              },
+              "claim_ceiling": {
+                "type": "string",
+                "minLength": 1
+              },
+              "run_comparability": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "same_closure",
+                      "different_closure",
+                      "unknown"
+                    ]
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "basis_refs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "namespace": {
+                          "enum": [
+                            "kym_statement"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "id"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "rationale",
+                  "basis_refs"
+                ]
+              },
+              "environment": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "subject",
+              "version",
+              "run_id",
+              "input_ids",
+              "scope_ids",
+              "authority",
+              "observed_at",
+              "claim_ceiling",
+              "run_comparability",
+              "environment"
+            ]
+          },
+          "decision": {
+            "enum": [
+              "retain",
+              "historical",
+              "superseded",
+              "coexist",
+              "disputed"
+            ]
+          },
+          "basis_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "enum": [
+                    "kym_statement"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "namespace",
+                "id"
+              ]
+            }
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uncovered_scope": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "disposition_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "old_statement_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "enum": [
+                    "kym_statement"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "namespace",
+                "id"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "new_statement_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "enum": [
+                    "kym_statement"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "namespace",
+                "id"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "supported_condition_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "enum": [
+                    "rule_condition"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "namespace",
+                "id"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "observation_context_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "applicable_context_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "observation_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "enum": [
+                    "reader_observation"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "namespace",
+                "id"
+              ]
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "old_context",
+          "new_context",
+          "decision",
+          "basis_refs",
+          "rationale",
+          "uncovered_scope",
+          "disposition_id",
+          "old_statement_refs",
+          "new_statement_refs",
+          "supported_condition_refs",
+          "observation_context_ref",
+          "applicable_context_refs",
+          "observation_refs"
+        ]
+      }
+    },
+    "impact_dispositions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entry_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "namespace": {
+                "enum": [
+                  "kym_node",
+                  "kym_statement",
+                  "project_summary",
+                  "problem",
+                  "deliverable",
+                  "reader_explanation",
+                  "rule",
+                  "rule_condition",
+                  "reader_scenario",
+                  "tco_m"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "namespace",
+              "id"
+            ]
+          },
+          "statement_refs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "enum": [
+                    "kym_statement"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "namespace",
+                "id"
+              ]
+            }
+          },
+          "decision": {
+            "enum": [
+              "retain",
+              "historical",
+              "superseded",
+              "coexist",
+              "disputed"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "disposition_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "entry_ref",
+          "statement_refs",
+          "decision",
+          "rationale",
+          "disposition_id"
+        ]
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_profile_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requirement_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "namespace": {
+                "enum": [
+                  "kym_statement"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "namespace",
+              "id"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "next_action": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "target_profile_id",
+          "requirement_ref",
+          "reason",
+          "next_action"
+        ]
+      }
+    },
+    "analysis_set_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "schema",
+    "relations",
+    "conclusion_reviews",
+    "impact_dispositions",
+    "gaps",
+    "analysis_set_id",
+    "product_id"
+  ],
+  "$defs": {
+    "registry": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "kym_tco.relations_external_registry.v1"
+        },
+        "analysis_set_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contexts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "analysis_set_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "product_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "context": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "input_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "scope_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "authority": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "observed_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "claim_ceiling": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run_comparability": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "same_closure",
+                          "different_closure",
+                          "unknown"
+                        ]
+                      },
+                      "rationale": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "basis_refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "namespace": {
+                              "enum": [
+                                "kym_statement"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "namespace",
+                            "id"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "rationale",
+                      "basis_refs"
+                    ]
+                  },
+                  "environment": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "subject",
+                  "version",
+                  "run_id",
+                  "input_ids",
+                  "scope_ids",
+                  "authority",
+                  "observed_at",
+                  "claim_ceiling",
+                  "run_comparability",
+                  "environment"
+                ]
+              },
+              "basis_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "id",
+              "analysis_set_id",
+              "product_id",
+              "context",
+              "basis_refs"
+            ]
+          }
+        },
+        "current_context_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "analysis_set_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "product_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "enum": [
+                      "kym_node",
+                      "kym_statement",
+                      "project_summary",
+                      "problem",
+                      "deliverable",
+                      "reader_explanation",
+                      "rule",
+                      "rule_condition",
+                      "reader_scenario",
+                      "reader_observation",
+                      "tco_m"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "namespace",
+                  "id"
+                ]
+              },
+              "source_statement_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "capability_ref": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "namespace": {
+                        "enum": [
+                          "kym_node",
+                          "tco_m"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "namespace",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "context_ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "support_scope": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "condition_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "rule_condition"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "basis_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "evidence_bindings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "role": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "sha256"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "analysis_set_id",
+              "product_id",
+              "ref",
+              "source_statement_refs",
+              "capability_ref",
+              "context_ref",
+              "support_scope",
+              "condition_refs",
+              "basis_refs",
+              "evidence_bindings"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "analysis_set_id",
+        "product_id",
+        "contexts",
+        "current_context_ref",
+        "entries"
+      ]
+    },
+    "finding": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "object"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "resolution_required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "path",
+        "subject_ids",
+        "message",
+        "evidence",
+        "confidence",
+        "resolution_required"
+      ]
+    },
+    "projection": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "kym_tco.revision_relations_projection.v1"
+        },
+        "semantic_review": {
+          "const": "not_observed"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "target_profile_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requirements": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "requirement_ref": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "namespace": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "id"
+                      ]
+                    },
+                    "direct_relation_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "support_relation_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "gap_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "requirement_ref",
+                    "direct_relation_ids",
+                    "support_relation_ids",
+                    "gap_ids"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "target_profile_id",
+              "requirements"
+            ]
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "capability_ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "namespace",
+                  "id"
+                ]
+              },
+              "relation_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "target_profile_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "requirement_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "capability_ref",
+              "relation_ids",
+              "target_profile_ids",
+              "requirement_refs"
+            ]
+          }
+        },
+        "unassigned_capabilities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "namespace",
+              "id"
+            ]
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target_profile_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requirement_ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "enum": [
+                      "kym_statement"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "namespace",
+                  "id"
+                ]
+              },
+              "capability_ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "enum": [
+                      "kym_node",
+                      "tco_m"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "namespace",
+                  "id"
+                ]
+              },
+              "relation": {
+                "enum": [
+                  "direct",
+                  "support"
+                ]
+              },
+              "behavior": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rationale": {
+                "type": "string",
+                "minLength": 1
+              },
+              "basis_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                }
+              },
+              "inference": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "contribution_scope": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "uncovered": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "dependency_kind": {
+                "enum": [
+                  "input",
+                  "precondition",
+                  "constraint",
+                  "acceptance",
+                  "none"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "target_profile_id",
+              "requirement_ref",
+              "capability_ref",
+              "relation",
+              "behavior",
+              "rationale",
+              "basis_refs",
+              "inference",
+              "contribution_scope",
+              "uncovered",
+              "dependency_kind"
+            ]
+          }
+        },
+        "conclusion_reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "old_context": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "input_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "scope_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "authority": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "observed_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "claim_ceiling": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run_comparability": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "same_closure",
+                          "different_closure",
+                          "unknown"
+                        ]
+                      },
+                      "rationale": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "basis_refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "namespace": {
+                              "enum": [
+                                "kym_statement"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "namespace",
+                            "id"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "rationale",
+                      "basis_refs"
+                    ]
+                  },
+                  "environment": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "subject",
+                  "version",
+                  "run_id",
+                  "input_ids",
+                  "scope_ids",
+                  "authority",
+                  "observed_at",
+                  "claim_ceiling",
+                  "run_comparability",
+                  "environment"
+                ]
+              },
+              "new_context": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "input_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "scope_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "authority": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "observed_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "claim_ceiling": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "run_comparability": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "same_closure",
+                          "different_closure",
+                          "unknown"
+                        ]
+                      },
+                      "rationale": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "basis_refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "namespace": {
+                              "enum": [
+                                "kym_statement"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "namespace",
+                            "id"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "rationale",
+                      "basis_refs"
+                    ]
+                  },
+                  "environment": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "subject",
+                  "version",
+                  "run_id",
+                  "input_ids",
+                  "scope_ids",
+                  "authority",
+                  "observed_at",
+                  "claim_ceiling",
+                  "run_comparability",
+                  "environment"
+                ]
+              },
+              "decision": {
+                "enum": [
+                  "retain",
+                  "historical",
+                  "superseded",
+                  "coexist",
+                  "disputed"
+                ]
+              },
+              "basis_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                }
+              },
+              "rationale": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uncovered_scope": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "disposition_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "old_statement_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "new_statement_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "supported_condition_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "rule_condition"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "observation_context_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "applicable_context_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "observation_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "reader_observation"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "old_context",
+              "new_context",
+              "decision",
+              "basis_refs",
+              "rationale",
+              "uncovered_scope",
+              "disposition_id",
+              "old_statement_refs",
+              "new_statement_refs",
+              "supported_condition_refs",
+              "observation_context_ref",
+              "applicable_context_refs",
+              "observation_refs"
+            ]
+          }
+        },
+        "impact_dispositions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "entry_ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "enum": [
+                      "kym_node",
+                      "kym_statement",
+                      "project_summary",
+                      "problem",
+                      "deliverable",
+                      "reader_explanation",
+                      "rule",
+                      "rule_condition",
+                      "reader_scenario",
+                      "tco_m"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "namespace",
+                  "id"
+                ]
+              },
+              "statement_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "kym_statement"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                }
+              },
+              "decision": {
+                "enum": [
+                  "retain",
+                  "historical",
+                  "superseded",
+                  "coexist",
+                  "disputed"
+                ]
+              },
+              "rationale": {
+                "type": "string",
+                "minLength": 1
+              },
+              "disposition_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "entry_ref",
+              "statement_refs",
+              "decision",
+              "rationale",
+              "disposition_id"
+            ]
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target_profile_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requirement_ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "enum": [
+                      "kym_statement"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "namespace",
+                  "id"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "next_action": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "target_profile_id",
+              "requirement_ref",
+              "reason",
+              "next_action"
+            ]
+          }
+        },
+        "boundaries": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "analysis_set_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entry_registry": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entry_ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "namespace": {
+                    "enum": [
+                      "kym_node",
+                      "kym_statement",
+                      "project_summary",
+                      "problem",
+                      "deliverable",
+                      "reader_explanation",
+                      "rule",
+                      "rule_condition",
+                      "reader_scenario",
+                      "reader_observation",
+                      "tco_m"
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "namespace",
+                  "id"
+                ]
+              },
+              "anchor": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "entry_ref",
+              "anchor"
+            ]
+          }
+        },
+        "current_context_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "disposition_registry": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "disposition_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "observation_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "reader_observation"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                }
+              },
+              "covered_condition_refs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "enum": [
+                        "rule_condition"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "namespace",
+                    "id"
+                  ]
+                }
+              },
+              "observation_context_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "applicable_context_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "current_scope_state": {
+                "enum": [
+                  "matches",
+                  "not_listed",
+                  "mismatch",
+                  "unknown"
+                ]
+              },
+              "comparison_basis": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "disposition_id",
+              "observation_refs",
+              "covered_condition_refs",
+              "observation_context_ref",
+              "applicable_context_refs",
+              "current_scope_state",
+              "comparison_basis"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "semantic_review",
+        "targets",
+        "capabilities",
+        "unassigned_capabilities",
+        "relations",
+        "conclusion_reviews",
+        "impact_dispositions",
+        "gaps",
+        "boundaries",
+        "analysis_set_id",
+        "product_id",
+        "entry_registry",
+        "current_context_ref",
+        "disposition_registry"
+      ]
+    }
+  }
+}

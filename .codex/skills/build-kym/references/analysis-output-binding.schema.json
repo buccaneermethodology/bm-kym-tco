@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "kym_tco.analysis_output_binding.v1"
+    },
+    "phase": {
+      "const": "output-binding"
+    },
+    "analysis_set_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input_index": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "original_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path_scope": {
+              "enum": [
+                "workspace",
+                "product_root",
+                "package_dir",
+                "reader_input"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "byte_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "path_scope",
+            "path",
+            "byte_sha256"
+          ]
+        },
+        "archived_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path_scope": {
+              "enum": [
+                "workspace",
+                "product_root",
+                "package_dir",
+                "reader_input"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "byte_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "path_scope",
+            "path",
+            "byte_sha256"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "original_ref",
+        "archived_ref"
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "original_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path_scope": {
+                "enum": [
+                  "workspace",
+                  "product_root",
+                  "package_dir",
+                  "reader_input"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "byte_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "path_scope",
+              "path",
+              "byte_sha256"
+            ]
+          },
+          "archived_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path_scope": {
+                "enum": [
+                  "workspace",
+                  "product_root",
+                  "package_dir",
+                  "reader_input"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "byte_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "path_scope",
+              "path",
+              "byte_sha256"
+            ]
+          }
+        },
+        "required": [
+          "role",
+          "original_ref",
+          "archived_ref"
+        ]
+      },
+      "minItems": 2,
+      "contains": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "const": "registry"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      }
+    },
+    "output_revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "normalized_content_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "lineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_scope": {
+          "enum": [
+            "workspace",
+            "product_root",
+            "package_dir",
+            "reader_input"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "byte_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "path_scope",
+        "path",
+        "byte_sha256"
+      ]
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "closure_algorithm": {
+          "const": "kym_tco.source_closure.v1"
+        },
+        "existing_source_closure_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "raw_artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "manifest",
+                  "snapshot",
+                  "chunk"
+                ]
+              },
+              "ref": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path_scope": {
+                    "enum": [
+                      "workspace",
+                      "product_root",
+                      "package_dir",
+                      "reader_input"
+                    ]
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "byte_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "path_scope",
+                  "path",
+                  "byte_sha256"
+                ]
+              }
+            },
+            "required": [
+              "role",
+              "kind",
+              "ref"
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "closure_algorithm",
+        "existing_source_closure_digest",
+        "raw_artifacts"
+      ]
+    },
+    "normalization_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "enum": [
+              "revision",
+              "base_revision",
+              "created_at"
+            ]
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "before",
+          "after"
+        ]
+      }
+    },
+    "analysis_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "const": "sha256_canonical_analysis_input_v1"
+        },
+        "full_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "package_id": {
+          "type": "string",
+          "pattern": "^kym-package-[0-9a-f]{12}$"
+        }
+      },
+      "required": [
+        "algorithm",
+        "full_sha256",
+        "package_id"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "phase",
+    "analysis_set_id",
+    "product_id",
+    "input_index",
+    "inputs",
+    "output_revision",
+    "normalized_content_digest",
+    "lineage",
+    "sources",
+    "normalization_changes",
+    "analysis_identity"
+  ]
+}

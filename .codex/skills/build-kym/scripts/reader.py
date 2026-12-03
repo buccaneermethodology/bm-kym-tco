@@ -409,8 +409,13 @@ def diagram_html(diagram):
 
 def reader_structure(data, nodes, caps):
     kym, model = data['kym'], data.get('model')
-    profiles = (model or kym).get('target_profiles', [])
+    projection = data.get('_analysis_projection')
+    profiles = (kym if projection is not None else (model or kym)).get('target_profiles', [])
     def members(profile):
+        if projection is not None:
+            namespace = 'tco_m' if model else 'kym_node'
+            return sorted({row['capability_ref']['id'] for row in projection['relations']
+                if row['target_profile_id'] == profile['id'] and row['capability_ref']['namespace'] == namespace} & caps.keys())
         if model:
             seen, pending = set(), [k for r in profile.get('requirements', []) for k in r.get('node_ids', [])]
             while pending:
@@ -430,6 +435,173 @@ def reader_structure(data, nodes, caps):
         groups = [n['title'] + ' (' + n['id'] + ')' for n in nodes.values() if n.get('node_kind') == 'mc' and key in n.get('children', [])]
         return ' / '.join(groups) if groups else '未分组 M'
     return profiles, membership, group_for
+
+
+def _analysis_anchor(data, namespace, identity):
+    projection = data.get('_analysis_projection')
+    if projection is None:
+        return None
+    rows = [r['anchor'] for r in projection['entry_registry'] if r['entry_ref'] == {'namespace': namespace, 'id': identity}]
+    if len(rows) != 1:
+        raise ValueError('ANALYSIS_ENTRY_ANCHOR_REQUIRED: ' + namespace + '/' + identity)
+    return rows[0]
+
+
+def _analysis_alias(data, namespace, identity):
+    value = _analysis_anchor(data, namespace, identity)
+    return ('<span id="' + esc(value) + '" data-analysis-entry="' + esc(namespace + '/' + identity) + '"></span>') if value else ''
+
+
+def _rule_reading(data, links, *, markdown=False, capability=None):
+    state = data.get('_rule_reading')
+    if state is None:
+        return ''
+    engine, projection = state
+    source_links = {key: value for key, value in links.items() if isinstance(key, str)}
+    for row in data['_analysis_projection']['relations']:
+        tp, requirement = row['target_profile_id'], row['requirement_ref']['id']
+        source_links[('target', tp, 'kym_statement', requirement)] = '#' + _analysis_anchor(
+            data, 'reader_explanation', 'tp-requirement/' + tp + '/' + requirement)
+    if capability is None:
+        return engine.render_scenarios_trace(projection, markdown=markdown, source_links=source_links)
+    return engine.render_capability_trace(projection, capability, markdown=markdown, source_links=source_links)
+
+
+def _statement_reading(data, statement):
+    text = statement.get('text', '未知来源声明')
+    if '_analysis_projection' not in data:
+        return statement.get('id', '') + ' · ' + text + ' · ' + statement.get('support_status', '未提供')
+    if statement.get('temporal_status') == 'past' or statement.get('support_status') == 'superseded':
+        label = '历史记录，不作当前结论'
+    elif statement.get('support_status') in {'disputed', 'unresolved'}:
+        label = '仍有争议／未解决'
+    elif statement.get('temporal_status') == 'future':
+        label = '未来陈述'
+    else:
+        label = '登记为当前，适用性另核'
+    return label + ' · ' + statement.get('id', '') + ' · ' + text
+
+
+def _analysis_reading(data, caps, *, markdown=False):
+    projection = data.get('_analysis_projection')
+    if projection is None:
+        return ''
+    statements = {r['id']: r for r in data['kym'].get('statements', [])}
+    profiles = {r['id']: r for r in data['kym'].get('target_profiles', [])}
+    relations = {r['id']: r for r in projection['relations']}
+    out = ['<section class="analysis-reading"><h2>目标完整要求、直接责任与支撑</h2><p>关联说明责任、支撑和未覆盖部分；不表示要求已履行、观察通过或业务批准。</p>']
+    for target in projection['targets']:
+        tp = profiles[target['target_profile_id']]
+        out.append('<h3>' + esc(tp['label']) + '</h3>')
+        for requirement in target['requirements']:
+            rid = requirement['requirement_ref']['id']
+            key = 'tp-requirement/' + tp['id'] + '/' + rid
+            out.append('<article data-target-profile="' + esc(tp['id']) + '" id="' + esc(_analysis_anchor(data, 'reader_explanation', key)) + '"><h4>' + esc(statements[rid]['text']) + '</h4><p>来源：<a href="#' + esc(_analysis_anchor(data, 'kym_statement', rid)) + '">' + esc(rid) + '</a></p><ul>')
+            for relation_id in requirement['direct_relation_ids'] + requirement['support_relation_ids']:
+                relation = relations[relation_id]
+                cap = relation['capability_ref']
+                label = '直接责任' if relation['relation'] == 'direct' else '必要前置支撑' if relation['dependency_kind'] == 'precondition' else '支撑'
+                scope = '、'.join(relation['contribution_scope']) or '未明确范围'
+                out.append('<li>' + label + '：<a class="analysis-capability-link" href="#' + esc(_analysis_anchor(data, cap['namespace'], cap['id'])) + '">' + esc(caps.get(cap['id'], {}).get('title', cap['id'])) + '</a>；' + esc(relation['behavior']) + '；贡献范围：' + esc(scope) + '；依据：' + esc(relation['rationale']) + '</li>')
+                if relation['uncovered']:
+                    out.append('<li>该关联未覆盖：' + esc('、'.join(relation['uncovered'])) + '</li>')
+            for gap in projection['gaps']:
+                if gap['id'] in requirement['gap_ids']:
+                    out.append('<li>未覆盖〔' + esc(gap['id']) + '〕（目标 ' + esc(gap['target_profile_id']) + '；要求 ' + esc(gap['requirement_ref']['id']) + '）：' + esc(gap['reason']) + '<br>补齐动作：' + esc(gap['next_action']) + '</li>')
+            out.append('</ul></article>')
+    dispositions = {r['disposition_id']: r for r in projection['disposition_registry']}
+    labels = {'retain':'保留', 'historical':'历史', 'superseded':'旧结论已接替', 'coexist':'范围并存', 'disputed':'仍有争议'}
+    states = {'matches':'结构适用，仍须核观察与权威', 'not_listed':'未声明适用于当前', 'unknown':'适用性未知', 'mismatch':'适用条件矛盾'}
+    out.append('<h2>结论复核与历史</h2>')
+    if not projection['conclusion_reviews']:
+        out.append('<p>未登记结论复核；不能据此推导任何当前观察通过。</p>')
+    for review in projection['conclusion_reviews']:
+        old = '、'.join(r['id'] for r in review['old_statement_refs']) or '无旧观察'
+        new = '、'.join(r['id'] for r in review['new_statement_refs'])
+        state = states[dispositions[review['disposition_id']]['current_scope_state']]
+        out.append('<details><summary>' + esc(review['disposition_id'] + ' · ' + labels[review['decision']]) + '</summary><p>' + esc(old + ' → ' + new + '；' + state) + '</p></details>')
+    for entry in data.get('_analysis_registry', {}).get('entries', []):
+        ref = entry['ref']; namespace, key = ref['namespace'], ref['id']
+        if namespace in {'kym_node','kym_statement','tco_m','rule','rule_condition','reader_scenario','reader_observation'} or (namespace == 'reader_explanation' and key.startswith('tp-requirement/')):
+            continue
+        out.append('<details id="' + esc(_analysis_anchor(data, namespace, key)) + '"><summary>受影响阅读入口：' + esc(namespace + '/' + key) + '</summary>')
+        for source in entry['source_statement_refs']:
+            statement = statements[source['id']]
+            out.append('<p><a href="#' + esc(_analysis_anchor(data, 'kym_statement', source['id'])) + '">' + esc(_statement_reading(data, statement)) + '</a></p>')
+        for impact in projection['impact_dispositions']:
+            if impact['entry_ref'] == ref:
+                out.append('<p>入口处置：' + esc(labels[impact['decision']]) + '；复核：' + esc(impact['disposition_id']) + '</p>')
+        out.append('</details>')
+    out.append('</section>')
+    return '\n'.join(out) + ('\n' if markdown else '')
+
+
+def source_tree_html(data, caps, statements, business_content=''):
+    """原 KYM 的唯一递归投影；导航作为阅读内容插入，不改变父子边。"""
+    model = data.get('model')
+    emitted_statements = set()
+    def walk(node, parent=''):
+        key = node['id']
+        linked = ([key] if key in caps else []) if not model else sorted({m for row in data['detail']['projections'] if row['kym_node_id'] == key for m in row['tco_node_ids'] if m in caps})
+        out = ['<details class="kym-node" data-kym-node-id="' + esc(key) + '" data-parent-id="' + esc(parent) + '" id="' + anchor('kym/' + key) + '" open><summary>' + esc(node.get('title', key)) + ' · ' + esc(key) + '</summary>']
+        if data.get('_analysis_projection') is not None and (model or key not in caps):
+            out.append(_analysis_alias(data, 'kym_node', key))
+        out.append('<dl>' + ''.join('<dt>' + esc(field) + '</dt><dd>' + esc(_FULL.text(value)) + '</dd>' for field, value in node.items() if field not in {'id', 'title', 'children', 'statement_refs'}) + '</dl>')
+        for ref in node.get('statement_refs', []):
+            statement = statements.get(ref, {})
+            if ref not in emitted_statements and data.get('_analysis_projection') is not None:
+                out.append(_analysis_alias(data, 'kym_statement', ref))
+                emitted_statements.add(ref)
+            out.append('<p data-statement-ref="' + esc(ref) + '">' + esc(_statement_reading(data, statement)) + '</p>')
+        for m in linked:
+            out.append('<p><a class="capability-link" data-m="' + esc(m) + '" href="#' + anchor('shared/' + m) + '">阅读共享能力：' + esc(caps[m].get('title', m)) + '</a></p>')
+        if not node.get('children') and node.get('kind') == 'branch':
+            out.append('<p class="muted">空分支，待确认；保持原树，不虚构条目。</p>')
+        out.extend(walk(child, key) for child in node.get('children', []))
+        if key == 'business_rules' or node.get('title', '').lower() == 'business rules':
+            out.append(business_content)
+        out.append('</details>')
+        return ''.join(out)
+    return walk(data['kym']['tree'])
+
+
+def verify_reader_page(page, data, caps, markdown=False):
+    """输出守恒 gate 独立比较原树、父边、声明、唯一 M 与页内链接。"""
+    from html.parser import HTMLParser
+    from collections import Counter
+    class Projection(HTMLParser):
+        def __init__(self):
+            super().__init__(); self.nodes=[]; self.refs=[]; self.ms=[]; self.ids=[]; self.hrefs=[]; self.stack=[]
+        def handle_starttag(self, tag, attrs):
+            a=dict(attrs)
+            if tag == 'details':
+                self.stack.append(a.get('data-kym-node-id'))
+            if 'data-kym-node-id' in a:
+                self.nodes.append((a['data-kym-node-id'], a.get('data-parent-id','')))
+                actual_parent = next((key for key in reversed(self.stack[:-1]) if key), '')
+                if a.get('data-parent-id','') != actual_parent:
+                    raise ValueError('READER_TREE_INVALID：输出实际嵌套父节点不符。')
+            if 'data-statement-ref' in a:
+                self.refs.append((next((key for key in reversed(self.stack) if key), ''), a['data-statement-ref']))
+            if a.get('class') == 'capability': self.ms.append(a.get('data-m'))
+            if a.get('class') == 'capability-link' and (a.get('data-m') not in caps or a.get('href') != '#' + anchor('shared/' + a['data-m'])):
+                raise ValueError('READER_SHARED_INVALID：导航未指向对应共享 M。')
+            if 'id' in a: self.ids.append(a['id'])
+            if a.get('href','').startswith('#'): self.hrefs.append(a['href'][1:])
+        def handle_endtag(self, tag):
+            if tag == 'details': self.stack.pop()
+    expected_nodes=[]; expected_refs=[]
+    def walk(n, parent=''):
+        expected_nodes.append((n['id'],parent)); expected_refs.extend((n['id'],r) for r in n.get('statement_refs',[]))
+        for c in n.get('children',[]): walk(c,n['id'])
+    walk(data['kym']['tree'])
+    parsed=Projection(); parsed.feed(page)
+    if markdown: parsed.hrefs.extend(re.findall(r'\]\(#([^)]*)\)', page))
+    if Counter(expected_nodes)!=Counter(parsed.nodes) or Counter(expected_refs)!=Counter(parsed.refs):
+        raise ValueError('READER_TREE_INVALID：原树节点、父子关系或 statement_refs 未守恒。')
+    if Counter(parsed.ms)!=Counter(caps.keys()) or len(parsed.ids)!=len(set(parsed.ids)) or any(ref not in parsed.ids for ref in parsed.hrefs):
+        raise ValueError('READER_SHARED_INVALID：共享 M 重复/缺失、锚点重复或链接失效。')
+    return {'kym_node_count':len(parsed.nodes), 'kym_parent_edge_count':max(0,len(parsed.nodes)-1), 'statement_ref_count':len(parsed.refs), 'unique_capability_count':len(parsed.ms), 'internal_link_count':len(parsed.hrefs), 'output_conservation_checked':True}
 
 
 def md_text(value):
@@ -525,7 +697,7 @@ def source_page(name, text, raw_relative, payload):
     return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             '<title>' + esc(name) + ' · 来源阅读</title><style>' + css + '</style></head><body><header><h1>来源阅读</h1><p>' + esc(name) + '</p></header><main><section>'
-            '<p>以下按纯文本展示，保留原内容；阅读页不执行来源中的代码。</p><p>原文件摘要：sha256:' + digest(payload) + '</p><p><a href="' + esc(raw_relative) + '" download>下载原文件（保留原始字节）</a></p>'
+            '<p>以下按纯文本展示，保留原内容；阅读页不执行来源中的代码。</p><p><a href="../reader.html">返回阅读入口</a>；使用浏览器返回可回到此前规则或场景位置。</p><p>原文件摘要：sha256:' + digest(payload) + '</p><p><a href="' + esc(raw_relative) + '" download>下载原文件（保留原始字节）</a></p>'
             '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(text) + '</pre></section></main></body></html>')
 
 
@@ -804,6 +976,9 @@ def markdown_page(data, report, audited, links):
     add('错误 ' + str(report['error_count']) + '；提醒 ' + str(report['warning_count']) + '。伴随检查不替代候选包 schema/语义门禁。\n')
     bullets([f['code'] + ' · ' + f['subject_id'] + ' · ' + f['message'] for f in findings], '未发现伴随结构错误；业务语义仍须独立审查。')
     add(_FULL.readings(data, markdown=True, links=links))
+    add(_analysis_reading(data, caps, markdown=True))
+    add('## 完整原 KYM 树与来源规则\n')
+    add(source_tree_html(data, caps, statements))
     add('## 目标 TP → 分组 Mc → 共享能力 M\n')
     add('TP 数 ' + str(len(profiles)) + '；唯一 M/规则数 ' + str(len(caps)) + '。Mc 只分组，不作为覆盖分母；此处不计算覆盖率。\n')
     if not profiles:
@@ -815,7 +990,9 @@ def markdown_page(data, report, audited, links):
     def render_capability(key, namespace, level=5):
         node = caps[key]
         view_key = namespace + '/' + key
-        add('<a id="' + anchor(view_key) + '"></a>\n')
+        add('<a class="capability" data-m="' + esc(key) + '" id="' + anchor(view_key) + '"></a>\n')
+        add(_analysis_alias(data, 'tco_m' if model else 'kym_node', key))
+        add(_rule_reading(data, links, markdown=True, capability={'namespace':'tco_m' if model else 'kym_node','id':key}))
         add('#' * level + ' ' + md_text(node.get('title', key)) + ' · ' + md_text(key) + '\n')
         add('共享 M/规则：' + md_text(key) + '；定义摘要：' + capability_identity(data, nodes, records, key) + '\n')
         add('本 M：' + md_text(capability_gaps(detail, findings, key)) + '\n')
@@ -838,15 +1015,7 @@ def markdown_page(data, report, audited, links):
                     add('</details>\n')
         else:
             add('#' * (level + 1) + ' 来源业务规则、TSP 子树与支持状态\n')
-            def source_lines(branch, depth=0):
-                add('  ' * depth + '- ' + md_text(branch.get('title', branch['id'])))
-                for ref in branch.get('statement_refs', []):
-                    if ref in statements:
-                        add('  ' * (depth + 1) + '- ' + md_text(statements[ref]['text'] + ' · ' + statements[ref].get('support_status', '未提供')))
-                for child in branch.get('children', []):
-                    source_lines(child, depth + 1)
-            source_lines(node)
-            add('')
+            add('见完整原 KYM 树：[来源规则](#' + anchor('kym/' + key) + ')。\n')
         if model:
             add('<details><summary>原 Coverage 状态与字段详情</summary>\n')
         add('#' * (level + 1) + ' 候选 Coverage 原始状态\n')
@@ -906,21 +1075,22 @@ def markdown_page(data, report, audited, links):
         add(md_text(profile.get('objective', profile.get('description', ''))) + '\n')
         add('声明上限：' + md_text(profile.get('claim_ceiling', '未提供')) + '\n')
         if model:
-            add(target_contract(profile, markdown=True))
+            original_profile = next((p for p in model.get('target_profiles', []) if p['id'] == profile['id']), profile)
+            add(target_contract(original_profile, markdown=True))
         groups = {}
         for key in membership[profile['id']]:
             groups.setdefault(group_for(key), []).append(key)
         for label, keys in groups.items():
             add('#### ' + md_text(label) + '\n')
             for key in keys:
-                render_capability(key, 'tp/' + profile['id'] + '/mc/' + label)
+                add('- [' + md_text(caps[key].get('title', key) + ' · ' + key) + '](#' + anchor('shared/' + key) + ')')
             add('')
         add('同目标其他 M 的缺口见各自条目；全局问题见独立区域。\n')
-    unassigned = sorted(caps.keys() - {key for keys in membership.values() for key in keys})
-    if unassigned:
-        add('## 尚未归入目标的能力\n')
-        for key in unassigned:
-            render_capability(key, 'unassigned', 3)
+    add('## Business Rules 共享能力详页\n')
+    for key in sorted(caps):
+        if not any(key in keys for keys in membership.values()):
+            add('尚未归入目标的能力。\n')
+        render_capability(key, 'shared', 3)
     add('## 全局问题（不归入任一 TP/M）\n')
     bullets(detail['global_questions'] + [q['summary'] for q in kym.get('unresolved_questions', []) if q.get('status') == 'open'], '未记录全局问题。')
     add(ecq_overview(data, links, markdown=True))
@@ -933,6 +1103,7 @@ def markdown_page(data, report, audited, links):
     add(md_text(VERSION) + '；模板摘要：' + report['template_sha256'] + '\n')
     for key, binding in detail['bindings'].items():
         add('- [' + md_text(key + ': ' + binding['path']) + '](' + links[binding['path']] + ') · sha256:' + binding['sha256'])
+    add(_rule_reading(data, links, markdown=True))
     add('\n详细伴随：[reader-detail.json](' + links[('generated', 'detail')] + ')；检查：[reader-report.json](' + links[('generated', 'report')] + ')。\n')
     return '\n'.join(out)
 
@@ -953,7 +1124,9 @@ def render_page(data, report, audited, links):
     add('<section><h2>阅读目的与范围</h2><p>' + esc(intake['purpose']) + '</p><p>读者：' + esc(intake['audience']) + '；模式：' + esc(intake['mode']) + '；回答状态：' + esc(intake['status']) + '（answered=已回答；assumed=假设；pending=待确认）。</p><h3>假设</h3>' + items(intake['assumptions']) + '</section>')
     add('<section><h2>阅读质量与证据边界</h2><p>错误 ' + str(report['error_count']) + '；提醒 ' + str(report['warning_count']) + '。伴随检查不替代候选包 schema/语义门禁。</p>' + (items([f['code'] + ' · ' + f['subject_id'] + ' · ' + f['message'] for f in findings]) if findings else '<p>未发现伴随结构错误；业务语义仍须独立审查。</p>') + '</section>')
     add(_FULL.readings(data, links=links))
+    add(_analysis_reading(data, caps))
     add('<section><h2>查找与筛选</h2><label>全文搜索 <input id="search" type="search" placeholder="能力、行为、证据"></label><label>目标 TP <select id="tp-filter"><option value="">全部目标</option>' + ''.join('<option value="' + esc(p['id']) + '">' + esc(p['label']) + '</option>' for p in profiles) + '</select></label><label>能力 M <select id="m-filter"><option value="">全部能力</option>' + ''.join('<option value="' + esc(k) + '">' + esc(n.get('title', k)) + '</option>' for k, n in sorted(caps.items())) + '</select></label><button id="expand" type="button">展开当前能力</button><p id="filter-count" aria-live="polite"></p></section>')
+    tree_insertion = len(out)
     add('<section><h2>目标 TP → 分组 Mc → 共享能力 M</h2><p>TP 数 ' + str(len(profiles)) + '；唯一 M/规则数 ' + str(len(caps)) + '。Mc 只分组，不作为覆盖分母；此处不计算覆盖率。</p>')
     if not profiles:
         add('<p class="notice">来源未提供 Target Profile；以下只展示能力与待确认项。</p>')
@@ -965,6 +1138,10 @@ def render_page(data, report, audited, links):
         view_key = namespace + '/' + key
         cap = detail['capabilities'].get(key)
         add('<details class="capability" id="' + anchor(view_key) + '" data-m="' + esc(key) + '" data-tps="' + esc(json.dumps(tps, ensure_ascii=False)) + '" data-context="' + esc(namespace) + '" data-definition-sha256="' + capability_identity(data, nodes, records, key) + '"><summary>' + esc(node.get('title', key)) + ' · ' + esc(key) + '</summary><p>分组：' + esc(group_for(key)) + '</p>')
+        add(_analysis_alias(data, 'tco_m' if model else 'kym_node', key))
+        add(_rule_reading(data, links, capability={'namespace':'tco_m' if model else 'kym_node','id':key}))
+        if '_rule_reading' in data:
+            add('<p><a class="return-target" hidden>返回此前目标入口</a></p>')
         add(_FULL.readings(data, links=links, select=('model' if model else 'kym', key)))
         add('<p class="local-gaps">本 M：' + esc(capability_gaps(detail, findings, key)) + '</p>')
         if model:
@@ -975,10 +1152,7 @@ def render_page(data, report, audited, links):
                 if key in mapping['tco_node_ids']:
                     add('<p>' + esc(rule_mapping(tree, mapping)) + '</p><details><summary>对应关系详情</summary><p>来源节点 ID：' + esc(mapping['kym_node_id']) + '；关系原值：' + esc(mapping['relation']) + '；说明：' + esc(mapping['rationale']) + '</p></details>')
         else:
-            def source_tree(branch):
-                texts = [statements[r]['text'] + ' · ' + statements[r].get('support_status', '未提供') for r in branch.get('statement_refs', []) if r in statements]
-                return '<details open><summary>' + esc(branch.get('title', branch['id'])) + '</summary>' + (items(texts) if texts else '') + ''.join(source_tree(child) for child in branch.get('children', [])) + '</details>'
-            add('<h3>来源业务规则、TSP 子树与支持状态</h3>' + source_tree(node))
+            add('<h3>来源业务规则、TSP 子树与支持状态</h3><p><a href="#' + anchor('kym/' + key) + '">查看完整原 KYM 树中的来源规则</a></p>')
         if model:
             add('<details><summary>原 Coverage 状态与字段详情</summary>')
         add('<h3>候选 Coverage 原始状态</h3>')
@@ -1016,36 +1190,230 @@ def render_page(data, report, audited, links):
             add('<tr><td><strong>' + esc(row['behavior']) + '</strong>' + ('<p>' + esc(mapping) + '</p>' if mapping else '') + '</td><td>' + esc('见' + evidence if evidence else row['evidence_summary']) + '<p>适用边界：' + esc('见' + applicability if applicability else row['applicability']) + '</p>' + '<br>'.join(refs) + '</td><td>' + esc(GAPS[row['gap_kind']]) + '</td><td>' + esc(row['next_action']) + '<p>验收：' + esc(row['acceptance']) + '</p></td></tr>')
         add('</tbody></table></div><h3>本 M 业务问题</h3>' + items(cap['questions']) + '</details>')
     for profile in profiles:
-        add('<details class="profile" data-profile="' + esc(profile['id']) + '" open><summary>' + esc(profile['label']) + '</summary><p>' + esc(profile.get('objective', profile.get('description', ''))) + '</p><p>声明上限：' + esc(profile.get('claim_ceiling', '未提供')) + '</p>')
+        add('<details class="profile" id="' + anchor('tp/' + profile['id']) + '" data-profile="' + esc(profile['id']) + '" open><summary>' + esc(profile['label']) + '</summary><p>' + esc(profile.get('objective', profile.get('description', ''))) + '</p><p>声明上限：' + esc(profile.get('claim_ceiling', '未提供')) + '</p>')
         if model:
-            add(target_contract(profile))
+            original_profile = next((p for p in model.get('target_profiles', []) if p['id'] == profile['id']), profile)
+            add(target_contract(original_profile))
         groups = {}
         for key in membership[profile['id']]:
             groups.setdefault(group_for(key), []).append(key)
         for label, keys in groups.items():
             add('<details class="mc-group" open><summary>' + esc(label) + '</summary>')
             for key in keys:
-                render_capability(key, 'tp/' + profile['id'] + '/mc/' + label, [profile['id']])
+                add('<p><a class="capability-link" data-m="' + esc(key) + '" href="#' + anchor('shared/' + key) + '">' + esc(caps[key].get('title', key) + ' · ' + key) + '</a></p>')
             add('</details>')
         add('<p>同目标其他 M 的缺口见各自条目；全局问题见独立区域。</p></details>')
-    unassigned = sorted(caps.keys() - {key for keys in membership.values() for key in keys})
-    if unassigned:
-        add('</section><section><h2>尚未归入目标的能力</h2>')
-        for key in unassigned:
-            render_capability(key, 'unassigned', [])
+    add('</section><section><h2>共享能力 M：唯一说明、流程与证据</h2>')
+    for key in sorted(caps):
+        tps = [p['id'] for p in profiles if key in membership[p['id']]]
+        if not tps:
+            add('<h3>尚未归入目标的能力</h3>')
+        render_capability(key, 'shared', tps)
+    add('</section>')
+    business_content = ''.join(out[tree_insertion:])
+    del out[tree_insertion:]
+    full_tree = source_tree_html(data, caps, statements, business_content)
+    # Malformed/legacy trees without Business Rules still expose all capabilities.
+    if business_content not in full_tree:
+        full_tree += business_content
+    add('<section><h2>完整原 KYM 树与来源业务规则</h2>' + full_tree)
     add('</section><section id="global-questions"><h2>全局问题（不归入任一 TP/M）</h2>' + items(detail['global_questions'] + [q['summary'] for q in kym.get('unresolved_questions', []) if q.get('status') == 'open']) + '</section><section><h2>建议目标切片（候选，未写入 canonical TP）</h2>')
     for p in intake['proposed_profiles']:
         add('<article><h3>' + esc(p['label']) + '</h3><p>' + esc(p['objective']) + '</p><p>推荐理由：' + esc(p['rationale']) + '</p></article>')
     if '_ecq' in data:
         add('</section><section class="ecq-overview">' + ecq_overview(data, links))
-    add('</section><section><h2>来源与模板摘要</h2><p>' + esc(VERSION) + '；模板摘要：' + esc(report['template_sha256']) + '</p><ul>')
+    add('</section>')
+    add(_rule_reading(data, links))
+    add('<section><h2>来源与模板摘要</h2><p>' + esc(VERSION) + '；模板摘要：' + esc(report['template_sha256']) + '</p><ul>')
     for key, binding in detail['bindings'].items():
         add('<li><a href="' + esc(links[binding['path']]) + '">' + esc(key + ': ' + binding['path']) + '</a> · sha256:' + esc(binding['sha256']) + '</li>')
     add('</ul><p>详细伴随：<a href="' + esc(links[('generated', 'detail')]) + '">reader-detail.json</a>；检查：<a href="' + esc(links[('generated', 'report')]) + '">reader-report.json</a>。</p></section></main><script>' + js + '</script></body></html>')
     return ''.join(out)
 
 
-def main(argv=None):
+def _analysis_engine():
+    try:
+        from kym_tco import analysis_transport as engine
+        from kym_tco import revision_relations
+        from importlib import resources
+    except ImportError as exc:
+        raise ValueError('ANALYSIS_ENGINE_REQUIRED: 需要匹配candidate工具环境，不使用旧正式引擎兜底') from exc
+    copies = [
+        (SKILL/'scripts/revision_relations.py', Path(revision_relations.__file__).read_bytes()),
+        (SKILL/'references/revision-relations.schema.json', resources.files('kym_tco.schemas').joinpath('revision_relations_v1.schema.json').read_bytes()),
+        (SKILL/'references/analysis-input-index.schema.json', resources.files('kym_tco.schemas').joinpath('analysis_input_index_v1.schema.json').read_bytes()),
+        (SKILL/'references/analysis-output-binding.schema.json', resources.files('kym_tco.schemas').joinpath('analysis_output_binding_v1.schema.json').read_bytes()),
+        (SKILL/'references/reader-analysis-index.schema.json', resources.files('kym_tco.schemas').joinpath('reader_analysis_index_v1.schema.json').read_bytes())]
+    for path, original in copies:
+        if not path.is_file() or path.read_bytes() != original:
+            raise ValueError('ANALYSIS_ENGINE_IDENTITY: Skill与candidate源码/schema必须同字节：' + path.name)
+    return engine
+
+
+def _analysis_main(args):
+    import tempfile
+    import shutil
+    import io
+    import contextlib
+    from dataclasses import replace
+    import stat
+    workspace = args.workspace.resolve()
+    stage = None
+    directory_identity = None
+    published = False
+    target = None
+    def owned(path):
+        if path is None or directory_identity is None:
+            return False
+        try:
+            info = path.lstat()
+        except OSError:
+            return False
+        return stat.S_ISDIR(info.st_mode) and (info.st_dev,info.st_ino)==directory_identity
+    def require_owned(path):
+        if not owned(path):
+            raise ValueError('ANALYSIS_READER_STAGE_OWNERSHIP: 本次目录身份已变化，保全替代目录')
+    try:
+        engine = _analysis_engine()
+        bundle = engine.load_reader_bundle(workspace, None, args.analysis_index)
+        analyzed = engine.audit_bundle(bundle)
+        if analyzed.report['error_count'] or analyzed.relations_projection is None:
+            raise ValueError('ANALYSIS_READER_AUDIT_BLOCKED: 同源分析存在error')
+        roles = {item.role: item for item in bundle.components}
+        index_path = (workspace / args.analysis_index).resolve()
+        index = read_json(index_path, bundle.index.raw)
+        product_root = workspace / '.kym-tco' / bundle.product_id
+        manifest = roles['package-manifest']
+        package_manifest_path = ((workspace if manifest.path_scope == 'workspace' else product_root) / manifest.relative_path).resolve()
+        package_root = package_manifest_path.parent
+        def original_path(snapshot):
+            roots = {'workspace':workspace, 'product_root':product_root,
+                'reader_input':index_path.parent, 'package_dir':package_root}
+            return (roots[snapshot.path_scope] / snapshot.relative_path).resolve()
+        if local_path(workspace, args.kym) != original_path(roles['reader-kym']) or local_path(workspace,args.detail) != original_path(roles['reader-detail']):
+            raise ValueError('ANALYSIS_READER_ARGUMENT_MISMATCH: kym/detail不是索引实际绑定')
+        detail = read_json(Path('detail'), roles['reader-detail'].raw)
+        explicit_payloads = {}
+        for key in ('model','coverage','ecq'):
+            value = getattr(args,key,None)
+            if value:
+                path = local_path(workspace,value)
+                relative = path.relative_to(workspace).as_posix()
+                lowered = [part.lower() for part in Path(relative).parts]
+                if {'.git','approval','approvals','receipt','receipts','authorization','authorizations'} & set(lowered) or (lowered and lowered[0]=='dashboard') or lowered[:2]==['kb','data']:
+                    raise ValueError('ANALYSIS_READ_FORBIDDEN: '+relative)
+                explicit_payloads[relative] = path.read_bytes()
+        if 'model' in roles:
+            if not args.model or digest(explicit_payloads[Path(args.model).as_posix()]) != roles['model'].sha256:
+                raise ValueError('ANALYSIS_READER_MODEL_BINDING')
+        elif args.model:
+            raise ValueError('ANALYSIS_MODEL_REQUIRED: 索引未提供model')
+        if args.command == 'render':
+            if args.output_dir is None:
+                raise ValueError('render必须提供output-dir')
+            target = (workspace / args.output_dir).resolve()
+            lexical_target = workspace / args.output_dir
+            if lexical_target.is_symlink() or lexical_target.exists() or target.exists():
+                raise ValueError('ANALYSIS_READER_TARGET_EXISTS: 目标必须不存在，禁止覆盖空目录或链接')
+            target.parent.mkdir(parents=True,exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix='.'+target.name+'.',suffix='.staging',dir=target.parent))
+            directory_identity = (stage.stat().st_dev,stage.stat().st_ino)
+        with tempfile.TemporaryDirectory(prefix='kym-analysis-reader-view-') as temporary:
+            view = Path(temporary)
+            def put(relative,payload):
+                destination = view / relative
+                destination.parent.mkdir(parents=True,exist_ok=True)
+                if destination.exists() and destination.read_bytes()!=payload:
+                    raise ValueError('ANALYSIS_CAPTURE_VIEW_CONFLICT: '+str(relative))
+                destination.write_bytes(payload)
+            metadata = read_json(Path('context'),bundle.audit_context_raw)
+            for role,ref in metadata['role_refs'].items():
+                relative = ref['path'] if ref['path_scope']=='workspace' else '.kym-tco/'+bundle.product_id+'/'+ref['path']
+                put(relative,roles[role].raw)
+            # 当前阅读输入与原分析原件分别落位，原件不被改写。
+            put(args.kym,roles['reader-kym'].raw)
+            put(args.detail,roles['reader-detail'].raw)
+            for relative,payload in explicit_payloads.items():
+                put(relative,payload)
+            argv = [args.command,'--workspace',str(view),'--kym',args.kym,'--detail',args.detail,'--require-full']
+            for key in ('model','coverage','ecq'):
+                value=getattr(args,key,None)
+                if value: argv.extend(['--'+key,value])
+            if stage is not None: argv.extend(['--output-dir',str(stage)])
+            captured = io.StringIO()
+            state = {'bundle':bundle,'audit':analyzed}
+            if stage is not None: require_owned(stage)
+            with contextlib.redirect_stdout(captured):
+                code = main(argv,_analysis_state=state)
+            report = json.loads(captured.getvalue())
+        if stage is not None: require_owned(stage)
+        if code or report['error_count'] or not report.get('full_detail_checked'):
+            if owned(stage): shutil.rmtree(stage)
+            stage=None
+            print(json.dumps(report,ensure_ascii=False,indent=2))
+            return code or 1
+        from kym_tco.kym_package import _publish_directory_no_replace
+        outer = {'schema':'kym_tco.analysis_outer_validation.v1','phase':'reader-input','candidate_only':True,
+            'detail_validation':{'performed':True,'error_count':report['error_count'],'full_detail_checked':report['full_detail_checked'],
+                'normalized_kym_sha256':roles['reader-kym'].sha256,'detail_sha256':roles['reader-detail'].sha256,
+                'authority':'reader.py '+args.command+' --analysis-index --require-full'},
+            'output_binding_validation':{'performed':True,'output_binding_sha256':roles['output-binding'].sha256,
+                'package_manifest_sha256':roles['package-manifest'].sha256,'authority':'analysis_transport.load_reader_bundle'},
+            'pure_check_scope':analyzed.report['check_scope'],'semantic_review':'not_observed',
+            'claim_ceiling':'实际结构/绑定检查，不创建语义或业务批准'}
+        if stage is not None:
+            require_owned(stage)
+            required = ('reader.html','reader.md','reader-report.json','sources/reader-detail.json')
+            for relative in required:
+                path=stage/relative
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError('ANALYSIS_READER_OUTPUT_MISSING: '+relative)
+            if read_json(stage/'reader-report.json') != report or (stage/'sources/reader-detail.json').read_bytes()!=roles['reader-detail'].raw:
+                raise ValueError('ANALYSIS_READER_OUTPUT_BINDING')
+            if any(path.is_symlink() for path in stage.rglob('*')):
+                raise ValueError('ANALYSIS_READER_OUTPUT_SYMLINK')
+            require_owned(stage)
+            payload=(json.dumps(outer,ensure_ascii=False,sort_keys=True,indent=2)+'\n').encode()
+            (stage/'analysis-outer-validation.json').write_bytes(payload)
+            manifest={'schema':'kym_tco.analysis_reader_manifest.v1','candidate_only':True,
+                'analysis_set_id':bundle.analysis_set_id,'input_identity':engine.analysis_identity(bundle),
+                'package_manifest_sha256':roles['package-manifest'].sha256,'detail_sha256':roles['reader-detail'].sha256,
+                'files':[{'path':p.relative_to(stage).as_posix(),'byte_sha256':digest(p.read_bytes())} for p in sorted(stage.rglob('*')) if p.is_file()],
+                'semantic_review':'not_observed'}
+            encoded=(json.dumps(manifest,ensure_ascii=False,sort_keys=True,indent=2)+'\n').encode()
+            require_owned(stage)
+            (stage/'analysis-reader-manifest.json').write_bytes(encoded)
+            (stage/'analysis-reader-manifest.sha256').write_text(digest(encoded)+'\n')
+            for row in manifest['files']:
+                if digest((stage/row['path']).read_bytes())!=row['byte_sha256']:
+                    raise ValueError('ANALYSIS_READER_STAGING_READBACK')
+            require_owned(stage)
+            _publish_directory_no_replace(stage,target)
+            published=True
+            require_owned(target)
+            if (target/'analysis-reader-manifest.json').read_bytes()!=encoded:
+                raise ValueError('ANALYSIS_READER_PUBLISH_READBACK')
+            for row in manifest['files']:
+                require_owned(target)
+                path=target/row['path']
+                if path.is_symlink() or digest(path.read_bytes())!=row['byte_sha256']:
+                    raise ValueError('ANALYSIS_READER_PUBLISH_READBACK')
+            require_owned(target)
+            stage=None
+        print(json.dumps(report,ensure_ascii=False,indent=2))
+        return 0
+    except Exception as exc:
+        if owned(stage):
+            shutil.rmtree(stage)
+        if published and owned(target):
+            shutil.rmtree(target)
+        message=str(exc).replace(str(workspace),'[workspace]').replace(str(SKILL),'[skill]')
+        print(json.dumps({'candidate_only':True,'error_count':1,'findings':[{'code':'ANALYSIS_READER_INPUT_ERROR','severity':'error','message':message}],
+            'authority_note':'新分析阅读失败关闭，不回退旧模式，不创建接受态。'},ensure_ascii=False,indent=2))
+        return 2
+
+
+def main(argv=None, *, _analysis_state=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['validate', 'render'])
     parser.add_argument('--workspace', type=Path, required=True)
@@ -1054,20 +1422,43 @@ def main(argv=None):
     parser.add_argument('--coverage')
     parser.add_argument('--ecq', help='可选 ECQ assessment；工作区相对路径，需当前 Skill 随包引擎')
     parser.add_argument('--detail', required=True)
+    parser.add_argument('--analysis-index', type=Path, help='显式读取同源分析包，不自动发现')
     parser.add_argument('--output-dir', type=Path)
     parser.add_argument('--require-full', action='store_true', help='要求完整阅读 profile 和全量结构门禁')
     args = parser.parse_args(argv)
+    if args.analysis_index is not None and _analysis_state is None:
+        return _analysis_main(args)
     try:
         workspace, paths, data = load_inputs(args)
+        if _analysis_state is not None:
+            data['_analysis_projection'] = read_json(Path('projection'),_analysis_state['audit'].relations_projection.raw)
+            data['_analysis_registry'] = read_json(Path('registry'),dict(_analysis_state['audit'].relations_context.input_raws)['registry'])
+            bundle_audit = _analysis_state['audit']
+            if _analysis_state['bundle'].mode == 'relations-and-rules':
+                if bundle_audit.rule_projection is None:
+                    raise ValueError('ANALYSIS_RULE_PROJECTION_REQUIRED')
+                rule_engine = _analysis_engine()._rule_assets()[0]
+                if not isinstance(bundle_audit.rule_projection, rule_engine.ProjectionSnapshot):
+                    raise ValueError('ANALYSIS_RULE_ENGINE_IDENTITY')
+                data['_rule_reading'] = (rule_engine, bundle_audit.rule_projection)
         if args.ecq:
             load_ecq(workspace, paths, data, args.ecq)
         data['_require_full'] = args.require_full
         audited = audit(workspace, paths, data)
+        if '_rule_reading' in data:
+            actual = {(row['namespace'], row['id']) for row in json.loads(data['_rule_reading'][1].raw)['capabilities']}
+            expected = {('tco_m' if 'model' in data else 'kym_node', key) for key in audited[2]}
+            if actual != expected:
+                raise ValueError('ANALYSIS_ACTUAL_CAPABILITY_MISMATCH: trace与实际reader能力盘点不一致')
         findings = audited[0]
         evidence_bytes = {ref: path.read_bytes() for ref, path in audited[3].items()}
         assets = [SKILL / 'assets/reader.css', SKILL / 'assets/reader.js', Path(__file__).resolve(), SKILL / 'scripts/reader_full.py', SKILL / 'references/reader-detail.schema.json']
+        rule_assets = b''
+        if '_rule_reading' in data:
+            _, rule_code, rule_schema = _analysis_engine()._rule_assets()
+            rule_assets = rule_code + rule_schema
         report = {'schema': 'kym_tco.reader_report.v1', 'candidate_only': True, 'reader_version': VERSION,
-                  'template_sha256': digest(b''.join(p.read_bytes() for p in assets)),
+                  'template_sha256': digest(b''.join(p.read_bytes() for p in assets) + rule_assets),
                   'error_count': sum(f['severity'] == 'error' for f in findings),
                   'warning_count': sum(f['severity'] == 'warning' for f in findings), 'findings': findings,
                   'input_sha256': {k: digest(payload) for k, payload in data['_input_bytes'].items()},
@@ -1091,18 +1482,24 @@ def main(argv=None):
                 raise ValueError('输出目录不得包含输入来源')
             if any(f['code'] == 'UNSAFE_LINK' for f in findings):
                 raise ValueError('发现不安全证据链接，拒绝渲染')
-            links, copies = {}, {}
+            links, copies, source_key_bytes = {}, {}, {}
             def add_source(key, rel, payload, name):
                 if rel in copies and copies[rel] != payload:
                     raise ValueError('来源复制路径冲突：' + rel)
                 copies[rel] = payload
                 text = source_text(payload, name)
                 if text is None:
-                    links[key] = quote(rel, safe='/')
+                    link = quote(rel, safe='/')
                 else:
                     reader_rel = 'readable/' + digest(rel.encode('utf-8')) + '.html'
                     copies[reader_rel] = source_page(name, text, '../' + quote(rel, safe='/'), payload).encode('utf-8')
-                    links[key] = quote(reader_rel, safe='/')
+                    link = quote(reader_rel, safe='/')
+                if '_rule_reading' in data and isinstance(key, str) and key in links:
+                    if source_key_bytes[key] != payload:
+                        raise ValueError('ANALYSIS_SOURCE_LINK_CONFLICT: 来源key不能覆盖不同原字节')
+                    return
+                source_key_bytes[key] = payload
+                links[key] = link
             for key, binding in data['detail']['bindings'].items():
                 rel = 'sources/inputs/' + binding['path']
                 if paths[key].suffix.lower() in {'.html', '.htm', '.svg', '.js', '.xml', '.xhtml'}:
@@ -1114,6 +1511,18 @@ def main(argv=None):
                     rel += '.txt'
                 add_source(ref, rel, evidence_bytes[ref], ref)
             add_source(('generated', 'detail'), 'sources/reader-detail.json', data['_input_bytes']['detail'], 'reader-detail.json')
+            if '_rule_reading' in data:
+                bundle = _analysis_state['bundle']
+                roles = {row.role: row for row in bundle.components}
+                metadata = json.loads(bundle.audit_context_raw)
+                for role, original in metadata['role_refs'].items():
+                    snapshot = roles[role]
+                    relative = original['path'] if original['path_scope'] == 'workspace' else '.kym-tco/' + bundle.product_id + '/' + original['path']
+                    # 路径已经由capture校验；用捕获原字节生成惰性文本页，绝不重读原路径。
+                    rel = 'sources/analysis/' + digest(relative.encode()) + '.txt'
+                    add_source(relative, rel, snapshot.raw, relative)
+                    if snapshot.relative_path != relative:
+                        add_source(snapshot.relative_path, rel, snapshot.raw, relative)
             if '_ecq' in data:
                 for (base, value), payload in data['_ecq_bytes'].items():
                     root = workspace if base == 'workspace' else SKILL
@@ -1128,11 +1537,13 @@ def main(argv=None):
             report_bytes = (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
             add_source(('generated', 'report'), 'reader-report.json', report_bytes, 'reader-report.json')
             page = render_page(data, report, audited, links)
+            report.update(verify_reader_page(page, data, audited[2]))
+            # Rebuild report after output conservation; it remains a structural gate only.
             markdown = markdown_page(data, report, audited, links)
-            profiles, membership, group_for = reader_structure(data, audited[1], audited[2])
-            views = [(key, 'tp/' + profile['id'] + '/mc/' + group_for(key)) for profile in profiles for key in membership[profile['id']]]
-            assigned = {key for key, namespace in views}
-            views.extend((key, 'unassigned') for key in sorted(audited[2].keys() - assigned))
+            report['markdown_conservation'] = verify_reader_page(markdown, data, audited[2], markdown=True)
+            copies.pop('reader-report.json')
+            add_source(('generated', 'report'), 'reader-report.json', (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode('utf-8'), 'reader-report.json')
+            views = [(key, 'shared') for key in sorted(audited[2])]
             for key, namespace in views:
                 cap = data['detail']['capabilities'].get(key)
                 if cap:
