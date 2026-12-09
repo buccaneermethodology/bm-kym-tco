@@ -59,3 +59,17 @@ Skill身份校验全部发行源文件、manifest与注册期望。标准__pycac
 external-run会执行G-KYM-PACKAGE，不是只读复用已有初始revision。若已按普通Skill流程生成过初始包，不能把冻结的canonical revision当新初稿再打包，也不能删revision来隐藏状态。现有协议允许在新的候选draft中显式声明base_revision：值为真实现存baseline的裸revision标识，而不是路径；管线据它找到`.kym-tco/<product-id>/kym/revisions/kym-<base_revision>.json`并调用已有--base。
 
 先确认本次确实是基于该baseline的候选/审阅重试，在新draft保留源支持内容、真实lineage和原始义务；冻结revision与旧包不改。source manifest的kym输入引用该新draft，随后重新build/verify source-ledger及本次输入身份。候选revision与TCO来源关系仍须独立核对，技术重试不算新业务实现或Session努力。不得捏造base、静默改旧source-ledger或绕过管线门禁。若没有合法基线/新候选条件，保留该外部链路未通过与已完成的只读成果，不能宣称consumable。
+
+## 固定已有 KYM，只更新 TCO 候选
+
+从已有 KYM 候选包的输入索引取得所选修订文件的原字节 SHA-256，核对路径、修订号和实际字节，保留原 KYM 及原包。按该修订编写新 v4 模型和新 v3 Coverage 提案，提案使用新模型的规范化内容摘要。先运行 `validate-candidate-model` 和 `validate-candidate-coverage`，有适用的验证时保留登记与原始报告，再用支持绑定参数的配套开发 CLI 封包。
+
+```bash
+tco --workspace "$PWD" package-candidate \
+  --product-id "$product_id" --model "$model" --coverage "$proposal" \
+  --source-kym-sha256 "$expected_kym_sha256" --package-dir "$new_package_dir"
+```
+
+该命令按模型的 `source_kym_revision` 取已保存的 KYM 字节，在同一封包快照检查给定摘要。可接受带 `sha256:` 前缀或不带前缀的 64 位十六进制值。摘要错误时，在运行验证前退出并保存候选输入诊断。完成后从包的 `snapshot.json` 回查 KYM 路径和摘要，并再次核对原包和修订。本路线产出 TCO 候选包，外部管线的验证 bundle 仍按其自身入口取得。
+
+覆盖未评估时，在新提案明确记录 `not_evaluated`，包内验证轴显示未运行。已存在的 `repo` 验证失败须保留原结果和诊断；失败与有意未开展评估属于不同尝试。

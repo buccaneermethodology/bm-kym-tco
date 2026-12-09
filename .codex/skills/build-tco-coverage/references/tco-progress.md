@@ -31,9 +31,9 @@ python3 <skill>/scripts/progress.py render --workspace <workspace> --progress <p
 
 ## 总体 Coverage 与预览
 
-无 report 时整体结果始终是 `unknown（未知）`。有 report 时只投影原 CLI 的 `kym_tco.tco_coverage_report.v1/v2/v3`，须 `report_mode=candidate_not_approved`、product 一致、`source_tco_model_digest/source_coverage_digest` 匹配两侧 JSON 的 canonical digest（`sha256:` 加 sorted keys、UTF-8、ensure_ascii=false、separators=(",", ":") 的 SHA256），Profile 和节点 ID 必须与模型一致。报告 required/effective/lifecycle/validation 状态、Profile goals、缺口均按原字段展示；`not_evaluated` 显示 N/A，不自行算 Met/Gap。报告本身是已绑定 CLI 输出，脚本不重新执行 CLI 或签发 authority；仍需原 CLI 和独立审查核实其生成与语义。
+无 report 时整体结果始终是 `unknown（未知）`。有 report 时只投影原 CLI 的 `kym_tco.tco_coverage_report.v1/v2/v3`，须 `report_mode=candidate_not_approved`、product 一致、`source_tco_model_digest/source_coverage_digest` 匹配两侧 JSON 的 canonical digest（`sha256:` 加 sorted keys、UTF-8、ensure_ascii=false、separators=(",", ":") 的 SHA256），Profile 和节点 ID 必须与模型一致。主阅读显示原目标状态、能力轴和具体缺口摘要，原要求阈值、观察字段和完整报告从技术入口回读。`not_evaluated` 显示 N/A，Met/Gap 沿用原 CLI 结果。已绑定报告仍需原 CLI 和独立审查核实其生成与语义。
 
-Markdown/离线 HTML 展示前后绑定、M1/Profile 原始分母、Coverage 与能力轴、任务贡献、推进项、要求处置、证据、阻塞和下一步。HTML 的 `#filter-m1`、`#filter-task`、`#filter-stage` 筛选推进项与本次事件。推进项使用全部历史 events 的 task/stage 进行匹配；本次贡献仅使用新增 events。任务下拉包含历史 events 与本次 tasks 的全部任务，并标注“含历史”；阶段下拉使用累计 included_stages。M1 先匹配推进项固定关联，任务和阶段的组合必须命中同一条事件，禁止把不同事件各自命中当成组合命中。空历史项只在未指定任务/阶段时可见；历史事件命中不加入本次贡献计数。共享项在总数中只算一次，`#visible-item-count` 表示当前可见项数。证据链接相对输出目录指向 workspace 内原文件；HTML 转义文本、使用本地脚本，不依赖网络。
+Markdown/离线 HTML 展示前后绑定、M1/Profile 原始分母、Coverage 与能力轴、任务贡献、推进项、要求处置、证据、阻塞和下一步。HTML 的 `#filter-m1`、`#filter-task`、`#filter-stage` 筛选推进项与本次事件。推进项使用全部历史 events 的 task/stage 进行匹配；本次贡献仅使用新增 events。任务下拉包含历史 events 与本次 tasks 的全部任务，并标注“含历史”；阶段下拉使用累计 included_stages。M1 先匹配推进项固定关联，任务和阶段的组合必须命中同一条事件。空历史项只在未指定任务/阶段时可见；历史事件命中不加入本次贡献计数。共享项在总数中只算一次，`#visible-item-count` 表示当前可见项数。技术原件和证据随输出目录保存，文本链接打开转义后的 UTF-8 HTML 阅读页，可按行回查、返回并下载原字节，整套输出可离线搬移。
 
 `audit.json` 记录来源字节、两侧绑定、本次新增事件及去重 item 数、祖先身份和输出字节摘要。它是可核对投影，不能替代原输入、原 CLI verdict、业务批准或产品验收。
 

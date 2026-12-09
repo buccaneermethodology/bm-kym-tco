@@ -358,9 +358,18 @@ def audit(workspace, paths, data):
                     finding('UNSUPPORTED_NO_GAP', '缺少本行为的 Coverage/证据绑定，不能显示为已证明', key)
             for ref in row['evidence_refs']:
                 try:
-                    target = local_path(workspace, ref, must_exist=False)
+                    base, separator, fragment = ref.partition('#')
+                    if separator and not re.fullmatch(r'L[1-9][0-9]{0,8}', fragment):
+                        raise ValueError('证据锚点必须是 #L 加正整数行号：' + ref)
+                    target = local_path(workspace, base, must_exist=False)
                     if target.is_file():
+                        if separator:
+                            text = source_text(target.read_bytes(), base)
+                            if text is None or int(fragment[1:]) > len(text.splitlines()):
+                                raise ValueError('证据行未找到或无法按 UTF-8 读取：' + ref)
                         evidence_paths[ref] = target
+                    elif separator:
+                        raise ValueError('带行号的证据文件不存在：' + ref)
                     else:
                         finding('UNRESOLVED_EVIDENCE', '证据未解析为本地文件，仅保留文本：' + ref, key, 'warning')
                 except ValueError as exc:
@@ -374,8 +383,11 @@ def audit(workspace, paths, data):
             finding('EMPTY_ASSESSMENT', '未提供逐行为判断，保持未评估', key)
         if not cap['inputs'] or not cap['outputs']:
             finding('INCOMPLETE_IPO', '输入或输出未明确', key)
-        if 'coverage' in data and data['coverage'].get('coverage_mode') != 'not_evaluated' and mandatory - mapped:
-            finding('UNMAPPED_MANDATORY', 'mandatory requirement 未映射：' + ', '.join(sorted(mandatory - mapped)), key)
+        missing_mandatory = mandatory - mapped
+        full_detail = detail.get('reading_profile') == _FULL.PROFILE
+        coverage_evaluated = 'coverage' in data and data['coverage'].get('coverage_mode') != 'not_evaluated'
+        if missing_mandatory and (full_detail or coverage_evaluated):
+            finding('UNMAPPED_MANDATORY', 'mandatory requirement 未映射：' + ', '.join(sorted(missing_mandatory)), key)
     if detail['intake']['status'] != 'answered':
         finding('INTAKE_PENDING', '目的和范围含假设或待确认，阅读结果不等于人类回答', severity='warning')
     result = findings, nodes, capabilities, evidence_paths, records, tree, statements
@@ -407,7 +419,7 @@ def diagram_html(diagram):
     return out + '</figure>'
 
 
-def reader_structure(data, nodes, caps):
+def reader_structure(data, nodes, caps, panorama=None):
     kym, model = data['kym'], data.get('model')
     projection = data.get('_analysis_projection')
     profiles = (kym if projection is not None else (model or kym)).get('target_profiles', [])
@@ -431,7 +443,8 @@ def reader_structure(data, nodes, caps):
     membership = {p['id']: members(p) for p in profiles}
     def group_for(key):
         if not model:
-            return 'Business Rules（业务规则）'
+            group = panorama['groups'].get(key) if panorama is not None else None
+            return group[1] if group else '尚未归入能力组'
         groups = [n['title'] + ' (' + n['id'] + ')' for n in nodes.values() if n.get('node_kind') == 'mc' and key in n.get('children', [])]
         return ' / '.join(groups) if groups else '未分组 M'
     return profiles, membership, group_for
@@ -445,6 +458,11 @@ def _analysis_anchor(data, namespace, identity):
     if len(rows) != 1:
         raise ValueError('ANALYSIS_ENTRY_ANCHOR_REQUIRED: ' + namespace + '/' + identity)
     return rows[0]
+
+
+def panorama_requirement_anchor(data, tp, rid):
+    identity = 'tp-requirement/' + tp + '/' + rid
+    return _analysis_anchor(data, 'reader_explanation', identity) or anchor(identity)
 
 
 def _analysis_alias(data, namespace, identity):
@@ -469,28 +487,53 @@ def _rule_reading(data, links, *, markdown=False, capability=None):
 
 def _statement_reading(data, statement):
     text = statement.get('text', '未知来源声明')
-    if '_analysis_projection' not in data:
+    if '_analysis_projection' not in data and (data.get('model') or 'detail' not in data):
         return statement.get('id', '') + ' · ' + text + ' · ' + statement.get('support_status', '未提供')
+    return ' · '.join(value for value in (statement_label(statement), statement.get('id', ''), text) if value)
+
+
+def statement_label(statement):
+    labels = []
     if statement.get('temporal_status') == 'past' or statement.get('support_status') == 'superseded':
-        label = '历史记录，不作当前结论'
-    elif statement.get('support_status') in {'disputed', 'unresolved'}:
-        label = '仍有争议／未解决'
-    elif statement.get('temporal_status') == 'future':
-        label = '未来陈述'
-    else:
-        label = '登记为当前，适用性另核'
-    return label + ' · ' + statement.get('id', '') + ' · ' + text
+        labels.append('历史记录，不作当前结论')
+    if statement.get('support_status') in {'disputed', 'unresolved'}:
+        labels.append('仍有争议／未解决')
+    elif statement.get('support_status') == 'inferred':
+        labels.append('根据资料推断，仍需确认')
+    elif statement.get('support_status') == 'unsupported':
+        labels.append('目前没有来源支持')
+    if statement.get('temporal_status') == 'future':
+        labels.append('交付时应做到的要求' if statement.get('statement_type') in {'rule', 'requirement'}
+                      else '来源描述的是计划或预期')
+    return ' · '.join(labels)
 
 
-def _analysis_reading(data, caps, *, markdown=False):
+def statement_sources(statement, links, markdown=False):
+    for location in statement.get('source_refs', []):
+        source = links.get(('kym_source', location['source_id']))
+        if source:
+            href, title = source
+            first, last = location['start_line'], location['end_line']
+            label = f'{title}（第 {first} 行）' if first == last else f'{title}（第 {first}–{last} 行）'
+            url = f'{href}#L{first}'
+            yield '[' + md_text(label) + '](' + url + ')' if markdown else '<a href="' + esc(url) + '">' + esc(label) + '</a>'
+
+
+def statement_anchor(data, sid):
+    return _analysis_anchor(data, 'kym_statement', sid) or anchor('kym-statement/' + sid)
+
+
+def _analysis_reading(data, caps, *, markdown=False, include_requirements=True):
     projection = data.get('_analysis_projection')
     if projection is None:
         return ''
     statements = {r['id']: r for r in data['kym'].get('statements', [])}
     profiles = {r['id']: r for r in data['kym'].get('target_profiles', [])}
     relations = {r['id']: r for r in projection['relations']}
-    out = ['<section class="analysis-reading"><h2>目标完整要求、直接责任与支撑</h2><p>关联说明责任、支撑和未覆盖部分；不表示要求已履行、观察通过或业务批准。</p>']
-    for target in projection['targets']:
+    out = ['<section class="analysis-reading">']
+    if include_requirements:
+        out.append('<h2>目标完整要求、直接责任与支撑</h2><p>关联说明责任、支撑和未覆盖部分；不表示要求已履行、观察通过或业务批准。</p>')
+    for target in projection['targets'] if include_requirements else ():
         tp = profiles[target['target_profile_id']]
         out.append('<h3>' + esc(tp['label']) + '</h3>')
         for requirement in target['requirements']:
@@ -536,10 +579,11 @@ def _analysis_reading(data, caps, *, markdown=False):
     return '\n'.join(out) + ('\n' if markdown else '')
 
 
-def source_tree_html(data, caps, statements, business_content=''):
+def source_tree_html(data, caps, statements, business_content='', links=None):
     """原 KYM 的唯一递归投影；导航作为阅读内容插入，不改变父子边。"""
     model = data.get('model')
     emitted_statements = set()
+    links = links or {}
     def walk(node, parent=''):
         key = node['id']
         linked = ([key] if key in caps else []) if not model else sorted({m for row in data['detail']['projections'] if row['kym_node_id'] == key for m in row['tco_node_ids'] if m in caps})
@@ -549,17 +593,20 @@ def source_tree_html(data, caps, statements, business_content=''):
         out.append('<dl>' + ''.join('<dt>' + esc(field) + '</dt><dd>' + esc(_FULL.text(value)) + '</dd>' for field, value in node.items() if field not in {'id', 'title', 'children', 'statement_refs'}) + '</dl>')
         for ref in node.get('statement_refs', []):
             statement = statements.get(ref, {})
-            if ref not in emitted_statements and data.get('_analysis_projection') is not None:
-                out.append(_analysis_alias(data, 'kym_statement', ref))
+            if ref not in emitted_statements and (data.get('_analysis_projection') is not None or not model):
+                out.append(_analysis_alias(data, 'kym_statement', ref) or
+                           '<span id="' + esc(statement_anchor(data, ref)) + '"></span>')
                 emitted_statements.add(ref)
-            out.append('<p data-statement-ref="' + esc(ref) + '">' + esc(_statement_reading(data, statement)) + '</p>')
+            evidence = list(statement_sources(statement, links))
+            out.append('<p data-statement-ref="' + esc(ref) + '">' + esc(_statement_reading(data, statement)) +
+                       (' · ' + '；'.join(evidence) if evidence else '') + '</p>')
         for m in linked:
             out.append('<p><a class="capability-link" data-m="' + esc(m) + '" href="#' + anchor('shared/' + m) + '">阅读共享能力：' + esc(caps[m].get('title', m)) + '</a></p>')
-        if not node.get('children') and node.get('kind') == 'branch':
+        if node.get('kind') == 'branch' and not (node.get('children') or node.get('statement_refs')):
             out.append('<p class="muted">空分支，待确认；保持原树，不虚构条目。</p>')
-        out.extend(walk(child, key) for child in node.get('children', []))
         if key == 'business_rules' or node.get('title', '').lower() == 'business rules':
             out.append(business_content)
+        out.extend(walk(child, key) for child in node.get('children', []))
         out.append('</details>')
         return ''.join(out)
     return walk(data['kym']['tree'])
@@ -572,6 +619,7 @@ def verify_reader_page(page, data, caps, markdown=False):
     class Projection(HTMLParser):
         def __init__(self):
             super().__init__(); self.nodes=[]; self.refs=[]; self.ms=[]; self.ids=[]; self.hrefs=[]; self.stack=[]
+            self.requirements=[]; self.relationships=[]
         def handle_starttag(self, tag, attrs):
             a=dict(attrs)
             if tag == 'details':
@@ -586,6 +634,10 @@ def verify_reader_page(page, data, caps, markdown=False):
             if a.get('class') == 'capability': self.ms.append(a.get('data-m'))
             if a.get('class') == 'capability-link' and (a.get('data-m') not in caps or a.get('href') != '#' + anchor('shared/' + a['data-m'])):
                 raise ValueError('READER_SHARED_INVALID：导航未指向对应共享 M。')
+            if 'data-requirement' in a and a.get('class') == 'panorama-requirement':
+                self.requirements.append((a['data-target-profile'], a['data-requirement']))
+            if 'data-panorama-edge' in a:
+                self.relationships.append(a['data-panorama-edge'])
             if 'id' in a: self.ids.append(a['id'])
             if a.get('href','').startswith('#'): self.hrefs.append(a['href'][1:])
         def handle_endtag(self, tag):
@@ -596,11 +648,17 @@ def verify_reader_page(page, data, caps, markdown=False):
         for c in n.get('children',[]): walk(c,n['id'])
     walk(data['kym']['tree'])
     parsed=Projection(); parsed.feed(page)
-    if markdown: parsed.hrefs.extend(re.findall(r'\]\(#([^)]*)\)', page))
+    if markdown: parsed.hrefs.extend(re.findall(r'(?<!\\)\]\(#([^\n)]*)\)', page))
     if Counter(expected_nodes)!=Counter(parsed.nodes) or Counter(expected_refs)!=Counter(parsed.refs):
         raise ValueError('READER_TREE_INVALID：原树节点、父子关系或 statement_refs 未守恒。')
     if Counter(parsed.ms)!=Counter(caps.keys()) or len(parsed.ids)!=len(set(parsed.ids)) or any(ref not in parsed.ids for ref in parsed.hrefs):
         raise ValueError('READER_SHARED_INVALID：共享 M 重复/缺失、锚点重复或链接失效。')
+    panorama = data.get('_panorama')
+    if panorama is not None:
+        expected_requirements = [(tp['id'], rid) for tp in data['kym'].get('target_profiles', []) for rid in tp['requirement_refs']]
+        expected_edges = [row['id'] for rows in panorama['relations'].values() for row in rows]
+        if Counter(expected_requirements) != Counter(parsed.requirements) or Counter(expected_edges) != Counter(parsed.relationships):
+            raise ValueError('READER_PANORAMA_INVALID：目标要求或责任边在输出中缺失或重复。')
     return {'kym_node_count':len(parsed.nodes), 'kym_parent_edge_count':max(0,len(parsed.nodes)-1), 'statement_ref_count':len(parsed.refs), 'unique_capability_count':len(parsed.ms), 'internal_link_count':len(parsed.hrefs), 'output_conservation_checked':True}
 
 
@@ -691,14 +749,48 @@ def source_text(payload, name):
     return text
 
 
+def kym_source_snapshots(data, workspace, captures):
+    product_id = data['kym'].get('product_id', '')
+    if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', product_id):
+        return
+    root = workspace / '.kym-tco' / product_id
+    captured = captures is not None
+
+    def source_bytes(value, prefix):
+        if not isinstance(value, str) or not value.startswith(prefix):
+            # Old reader inputs can name manifests outside the canonical inventory.
+            return None
+        if captured:
+            # An analyzed candidate is replayable without live source files.
+            return captures.get(value)
+        location = local_path(root, value, must_exist=False)
+        return location.read_bytes() if location.is_file() else None
+
+    for value in data['kym'].get('source_manifest_refs', []):
+        raw = source_bytes(value, 'sources/')
+        if raw is None:
+            continue
+        manifest = read_json(Path(value), raw)
+        if manifest.get('schema') not in {'kym_tco.source_manifest.v1', 'kym_tco.source_manifest.v2'}:
+            raise ValueError('KYM 来源清单格式不符。')
+        snapshot = manifest['snapshot_ref']
+        payload = source_bytes(snapshot, 'sources/snapshots/')
+        if payload is None:
+            continue
+        if 'sha256:' + digest(payload) != manifest['digest']:
+            raise ValueError('KYM 来源快照字节与登记摘要不符：' + manifest['source_id'])
+        yield manifest, payload
+
+
 def source_page(name, text, raw_relative, payload):
     """固定风格的纯文本阅读页；源内容只进入转义后的 pre。"""
     css = (SKILL / 'assets/reader.css').read_text(encoding='utf-8')
+    lines = ''.join(f'<span id="L{number}">{esc(line)}</span>' for number, line in enumerate(text.splitlines(keepends=True), 1))
     return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
             '<title>' + esc(name) + ' · 来源阅读</title><style>' + css + '</style></head><body><header><h1>来源阅读</h1><p>' + esc(name) + '</p></header><main><section>'
             '<p>以下按纯文本展示，保留原内容；阅读页不执行来源中的代码。</p><p><a href="../reader.html">返回阅读入口</a>；使用浏览器返回可回到此前规则或场景位置。</p><p>原文件摘要：sha256:' + digest(payload) + '</p><p><a href="' + esc(raw_relative) + '" download>下载原文件（保留原始字节）</a></p>'
-            '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(text) + '</pre></section></main></body></html>')
+            '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + lines + '</pre></section></main></body></html>')
 
 
 ECQ_LABELS = {
@@ -957,13 +1049,386 @@ def target_contract(profile, markdown=False):
     return '\n'.join(out)
 
 
+def panorama_data(data, caps, statements):
+    kym = data['kym']
+    detail = data['detail']
+    reading = detail.get('panorama', {})
+    scope = {(p['id'], rid) for p in kym.get('target_profiles', []) for rid in p['requirement_refs']}
+    if any(rid not in statements for _, rid in scope):
+        raise ValueError('目标引用了本版 KYM 中没有的要求。')
+    explanations = {}
+    overview = reading.get('overview', {})
+    for sid in overview.get('source_statement_ids', []):
+        if sid not in statements:
+            raise ValueError('全景摘要引用了不存在的来源陈述：' + sid)
+    for item in reading.get('requirements', []):
+        key = (item['target_id'], item['statement_id'])
+        if key in explanations or key not in scope:
+            raise ValueError('全景要求重复或不属于指定目标：' + '/'.join(key))
+        if not item['acceptance'] and not item['open_questions']:
+            raise ValueError('全景要求必须给出判断标准或具名待确认事项：' + '/'.join(key))
+        explanations[key] = item
+    if reading and explanations.keys() != scope:
+        raise ValueError('全景说明必须逐一对应实际目标要求，包括技术细项。')
+    for (tp, rid), item in explanations.items():
+        seen = {rid}
+        parent = item.get('parent_statement_id')
+        while parent:
+            if parent in seen or (tp, parent) not in explanations:
+                raise ValueError('全景要求的上层要求跨目标、缺失或形成循环：' + tp + '/' + rid)
+            seen.add(parent)
+            parent = explanations[tp, parent].get('parent_statement_id')
+
+    projection = data.get('_analysis_projection', {})
+    relationships = {}
+    gaps = {}
+    for row in projection.get('relations', []):
+        capability = row['capability_ref']
+        key = (row['target_profile_id'], row['requirement_ref']['id'])
+        if key not in scope or capability['namespace'] != 'kym_node' or capability['id'] not in caps:
+            raise ValueError('全景责任关系的目标、要求或能力与当前阅读不一致。')
+        relationships.setdefault(key, []).append(row)
+    for row in projection.get('gaps', []):
+        key = (row['target_profile_id'], row['requirement_ref']['id'])
+        if key not in scope:
+            raise ValueError('全景责任缺口超出当前目标和要求。')
+        gaps.setdefault(key, []).append(row)
+
+    numbers = {}
+    groups = {}
+    def visit(node, business=False, group=None):
+        key = node['id']
+        if business and key in caps:
+            numbers[key] = f'M{len(numbers) + 1:02d}'
+            groups[key] = group
+            return
+        root = key == 'business_rules' or node['title'].lower() == 'business rules'
+        if business and group is None and node.get('children'):
+            group = (key, node['title'])
+        for child in node.get('children', []):
+            visit(child, business or root, group)
+    visit(kym['tree'])
+    for key in sorted(caps.keys() - numbers.keys()):
+        numbers[key] = f'M{len(numbers) + 1:02d}'
+        groups[key] = None
+    return {'overview': overview, 'requirements': explanations, 'relations': relationships,
+            'gaps': gaps, 'numbers': numbers, 'groups': groups}
+
+
+def panorama_group_key(panorama, label, key):
+    if panorama is None:
+        return label, label
+    return panorama['groups'].get(key) or ('', label)
+
+
+def capability_label(caps, key, panorama=None):
+    if panorama is not None:
+        return panorama['numbers'][key] + ' ' + caps[key]['title']
+    return caps[key].get('title', key) + ' · ' + key
+
+
+def panorama_counts(profiles, panorama):
+    pairs = [(p['id'], rid) for p in profiles for rid in p['requirement_refs']]
+    unique = {rid for _, rid in pairs}
+    children = sum(bool(panorama['requirements'].get(key, {}).get('parent_statement_id')) for key in pairs)
+    groups = {group[0] for group in panorama['groups'].values() if group is not None}
+    breakdown = f'（其中 {children} 项是下级细项）' if children else ''
+    return (f'{len(profiles)} 个目标 · {len(unique)} 条唯一原要求 · '
+            f'{len(pairs)} 项目标内归属{breakdown} · '
+            f'{len(groups)} 个能力组 · {len(panorama["numbers"])} 项能力')
+
+
+def panorama_intro(data, panorama, statements):
+    kym, detail = data['kym'], data['detail']
+    profiles = kym.get('target_profiles', [])
+    overview = panorama['overview']
+    out = ['<section id="product-overview"><h2>产品全景</h2><p>' +
+           esc(overview.get('summary', detail['intake']['purpose'])) + '</p>']
+    if overview.get('example'):
+        out.append('<h3>从一个使用场景看全貌</h3><p>' + esc(overview['example']) + '</p>')
+    out.append('<p>阅读对象：' + esc(detail['intake']['audience']) + '</p>')
+    out.append('<p>' + panorama_counts(profiles, panorama) + '</p>')
+    out.append('<dl><dt>TP · 产品目标</dt><dd>使用者最终要达到什么结果。</dd>'
+               '<dt>Req · 目标要求</dt><dd>为达到结果，需要兑现哪些承诺。</dd>'
+               '<dt>Mc · 能力分组</dt><dd>哪些能力放在一起阅读。</dd>'
+               '<dt>M · 具体能力</dt><dd>哪项能力承担或支撑具体行为。</dd></dl>')
+    if profiles:
+        out.append('<ul>' + ''.join('<li><a href="#' + anchor('req-tp/' + p['id']) + '">' +
+                   esc(p['label']) + '</a> · ' + esc(p.get('objective', p.get('description', '目标结果待确认'))) + '</li>' for p in profiles) + '</ul>')
+    else:
+        out.append('<p>当前资料还没有确认产品目标。可以先看<a href="#capability-details">能力详情</a>及<a href="#global-questions">待确认问题</a>。</p>')
+    if overview.get('source_statement_ids'):
+        out.append('<details><summary>摘要依据</summary>' +
+                   '<ul>' + ''.join('<li>' + statement_link(data, statements[sid]) + '</li>' for sid in overview['source_statement_ids']) + '</ul>' + '</details>')
+    out.append('</section>')
+    return '\n'.join(out)
+
+
+def relation_scope(row):
+    behavior = row['behavior'].strip().rstrip('。')
+    return [value for value in row['contribution_scope'] if value.strip().rstrip('。') != behavior]
+
+
+def panorama_requirements(data, panorama, caps, statements, links):
+    out = ['<section id="target-requirements"><h2>目标 → 要求 → 责任能力</h2>'
+           '<p>直接责任说明哪一项行为有明确承担者。必要支撑提供完成它所需的输入、条件或检查。'
+           '实际做到哪一步，见能力详情中的证据。</p>']
+    for profile in data['kym'].get('target_profiles', []):
+        tp = profile['id']
+        out.append('<section id="' + anchor('req-tp/' + tp) + '"><h3>' + esc(profile['label']) + '</h3><p>' +
+                   esc(profile.get('objective', profile.get('description', '目标结果待确认'))) + '</p>')
+        if profile.get('exclusions'):
+            out.append('<details><summary>目标的适用边界</summary>' + items(profile['exclusions']) + '</details>')
+        if not profile['requirement_refs']:
+            out.append('<p>本目标还没有登记具体要求。先与提出目标的人确认应交付的结果和判断标准。</p>')
+        def requirement(rid):
+            key = (tp, rid)
+            item = panorama['requirements'].get(key, {})
+            identity = panorama_requirement_anchor(data, tp, rid)
+            title = statements[rid]['text']
+            out.append('<article class="panorama-requirement" id="' + identity + '" data-target-profile="' +
+                       esc(tp) + '" data-requirement="' + esc(rid) + '"><details><summary>' +
+                       esc(item.get('title', title)) + '</summary>')
+            if item:
+                out.append('<p>范围：' + esc(item['scope']) + '</p><p>目的：' + esc(item['purpose']) + '</p>')
+                if item['acceptance']:
+                    out.append('<h4>怎样算达到要求</h4>' + items(item['acceptance']))
+                if item['open_questions']:
+                    out.append('<h4>还需确认什么</h4>' + items(item['open_questions']))
+                if item['title'] != title:
+                    out.append('<p>原要求：' + esc(title) + '</p>')
+            if not item:
+                out.append('<p>本版全景未单列判断标准。先查阅原要求和来源，仍不明确时请要求提出方确认达标结果与适用条件。</p>')
+            status = statement_label(statements[rid])
+            sources = list(statement_sources(statements[rid], links))
+            out.append('<p>' + ' · '.join(([esc(status)] if status else []) + sources +
+                       [read_link('查看 KYM 原要求', statement_anchor(data, rid))]) + '</p>')
+            rows = panorama['relations'].get(key, [])
+            if not any(row['relation'] == 'direct' for row in rows):
+                out.append('<p>本目标下还没有登记直接承担这条要求的能力。需要核对哪项能力承担要求中的行为。</p>')
+            for row in rows:
+                capability = row['capability_ref']['id']
+                label = relation_label(row)
+                out.append('<p data-panorama-edge="' + esc(row['id']) + '">' + label +
+                           ' <a class="analysis-capability-link" href="#' + anchor('shared/' + capability) + '">' +
+                           esc(capability_label(caps, capability, panorama)) + '</a> · ' +
+                           esc(row['behavior']) + '</p>' + (items(relation_scope(row)) if relation_scope(row) else ''))
+                if row['uncovered']:
+                    out.append('<p>这项能力还没有说明的范围</p>' + items(row['uncovered']))
+                out.append('<details><summary>查看关联依据</summary><p>' + esc(row['rationale']) + '</p>')
+                if row.get('inference'):
+                    out.append('<p>这条关联含推断</p>' + items(row['inference']))
+                out.append('<ul>' + ''.join('<li>' + statement_link(data, statements[ref['id']]) + '</li>'
+                           for ref in row.get('basis_refs', [])) + '</ul></details>')
+            for gap in panorama['gaps'].get(key, []):
+                out.append('<p>' + esc(gap['reason']) + '</p><p>' + esc(gap['next_action']) + '</p>'
+                           '<details><summary>缺口回查标识</summary><p>' + esc(gap['id']) + '</p></details>')
+            for child in profile['requirement_refs']:
+                if panorama['requirements'].get((tp, child), {}).get('parent_statement_id') == rid:
+                    requirement(child)
+            out.append('</details></article>')
+        for rid in profile['requirement_refs']:
+            if not panorama['requirements'].get((tp, rid), {}).get('parent_statement_id'):
+                requirement(rid)
+        out.append('</section>')
+    out.append('</section>')
+    return '\n'.join(out)
+
+
+def panorama_relationships(data, panorama, caps, statements):
+    profiles = data['kym'].get('target_profiles', [])
+    if not profiles:
+        return '<section id="relationship-check"><h2>关系检查</h2><p>确认目标和要求之后，可以在这里核对责任关系。</p></section>'
+    out = ['<section id="relationship-check"><h2>关系检查</h2>'
+           '<p>空白表示本版没有登记关联。可按目标查矩阵，也可按一项能力反查。</p>']
+    for profile in profiles:
+        tp = profile['id']
+        numbers = panorama['numbers']
+        out.append('<details class="responsibility-matrix" id="' + anchor('matrix/' + tp) + '"><summary>' + esc(profile['label']) + ' · 责任矩阵</summary>'
+                   '<div class="table-scroll" tabindex="0" role="region" aria-label="' + esc(profile['label']) +
+                   '的责任矩阵，可横向滚动"><table><thead><tr><th scope="col">要求</th>')
+        for cap in numbers:
+            href = anchor('shared/' + cap)
+            out.append('<th scope="col"><a class="analysis-capability-link" href="#' + href + '">' + esc(numbers[cap]) + '</a></th>')
+        out.append('</tr></thead><tbody>')
+        for rid in profile['requirement_refs']:
+            key = (tp, rid)
+            identity = panorama_requirement_anchor(data, tp, rid)
+            title = panorama['requirements'].get(key, {}).get('title', statements[rid]['text'])
+            out.append('<tr><th scope="row"><a href="#' + identity + '">' + esc(title) + '</a></th>')
+            kinds_by_cap = {}
+            for row in panorama['relations'].get(key, []):
+                kinds_by_cap.setdefault(row['capability_ref']['id'], []).append(
+                    '直接' if row['relation'] == 'direct' else '支撑')
+            out.extend('<td>' + '、'.join(dict.fromkeys(kinds_by_cap.get(cap, []))) + '</td>' for cap in numbers)
+            out.append('</tr>')
+        out.append('</tbody></table></div></details>')
+    out.append('<section id="capability-requirements"><h3>按能力反查目标与要求</h3><ul>')
+    for key in panorama['numbers']:
+        out.append('<li><a class="analysis-capability-link" href="#' + anchor('shared/' + key) + '">' +
+                   esc(capability_label(caps, key, panorama)) + '</a> · ' +
+                   (', '.join(panorama_backlinks(data, panorama, key, statements)) or '尚无登记关系') + '</li>')
+    out.append('</ul></section></section>')
+    return '\n'.join(out)
+
+
+def read_link(title, identity, markdown=False):
+    if markdown:
+        return '[' + md_text(title) + '](#' + identity + ')'
+    return '<a href="#' + identity + '">' + esc(title) + '</a>'
+
+
+def statement_link(data, statement, markdown=False):
+    status = statement_label(statement)
+    label = statement['text'] + ('（' + status + '）' if status else '')
+    return read_link(label, statement_anchor(data, statement['id']), markdown)
+
+
+def relation_label(row):
+    if row['relation'] == 'direct':
+        return '直接承担'
+    return '必要前置支撑' if row.get('dependency_kind') == 'precondition' else '必要支撑'
+
+
+def panorama_backlinks(data, panorama, key, statements, markdown=False):
+    profiles = {p['id']: p['label'] for p in data['kym'].get('target_profiles', [])}
+    links = []
+    for (tp, rid), rows in panorama['relations'].items():
+        labels = list(dict.fromkeys(relation_label(row) for row in rows if row['capability_ref']['id'] == key))
+        if labels:
+            identity = panorama_requirement_anchor(data, tp, rid)
+            title = panorama['requirements'].get((tp, rid), {}).get('title', statements[rid]['text'])
+            links.append(read_link(profiles[tp] + ' · ' + title + '（' + '、'.join(labels) + '）', identity, markdown))
+    return links
+
+
+def panorama_markdown(data, panorama, caps, statements, links):
+    """Rich links and scope are projected from the same data as the HTML reader."""
+    overview = panorama['overview']
+    profiles = data['kym'].get('target_profiles', [])
+    out = ['[产品全景](#product-overview) · [目标与要求](#target-requirements) · '
+           '[能力分组](#business-navigation) · [能力详情](#capability-details) · '
+           '[关系检查](#relationship-check) · [待确认问题](#global-questions) · [来源](#reading-sources)',
+           '<a id="product-overview"></a>', '## 产品全景',
+           md_text(overview.get('summary', data['detail']['intake']['purpose'])),
+           '阅读对象 ' + md_text(data['detail']['intake']['audience']),
+           '| 概念 | 回答的问题 |\n| --- | --- |\n'
+           '| TP · 产品目标 | 使用者最终要达到什么结果 |\n'
+           '| Req · 目标要求 | 为达到结果需要兑现什么 |\n'
+           '| Mc · 能力分组 | 哪些能力放在一起阅读 |\n'
+           '| M · 具体能力 | 哪项能力承担或支撑具体行为 |']
+    details = panorama['requirements']
+    out.append(panorama_counts(profiles, panorama))
+    if overview.get('example'):
+        out.append('### 从一个使用场景看全貌\n\n' + md_text(overview['example']))
+    if overview.get('source_statement_ids'):
+        out.append('摘要依据\n\n' + '\n'.join('- ' + statement_link(data, statements[sid], True)
+                                             for sid in overview['source_statement_ids']))
+    if profiles:
+        out.append('\n'.join('- ' + read_link(p['label'], anchor('req-tp/' + p['id']), True) for p in profiles))
+    else:
+        out.append('当前资料还没有确认产品目标。可以先看[能力详情](#capability-details)及[待确认问题](#global-questions)。')
+    out.extend(['<a id="target-requirements"></a>', '## 目标 → 要求 → 责任能力',
+                '直接责任说明哪一项行为有明确承担者。必要支撑提供完成它所需的输入、条件或检查。实际做到哪一步，见能力详情中的证据。'])
+    for profile in profiles:
+        tp = profile['id']
+        out.extend(['<a id="' + anchor('req-tp/' + tp) + '"></a>', '### ' + md_text(profile['label']),
+                    md_text(profile.get('objective', profile.get('description', '目标结果待确认')))])
+        if profile.get('exclusions'):
+            out.append('目标的适用边界\n\n' + '\n'.join('- ' + md_text(value) for value in profile['exclusions']))
+        if not profile['requirement_refs']:
+            out.append('本目标还没有登记具体要求。先与提出目标的人确认应交付的结果和判断标准。')
+        def requirement(rid, level=4):
+            key = (tp, rid)
+            item, statement = details.get(key, {}), statements[rid]
+            out.append('<a class="panorama-requirement" id="' + panorama_requirement_anchor(data, tp, rid) +
+                       '" data-target-profile="' + esc(tp) + '" data-requirement="' + esc(rid) + '"></a>')
+            out.append('#' * min(level, 6) + ' ' + md_text(item.get('title', statement['text'])))
+            status = statement_label(statement)
+            out.append(' · '.join(([md_text(status)] if status else []) +
+                                   [read_link('查看 KYM 原要求', statement_anchor(data, rid), True),
+                                    *statement_sources(statement, links, markdown=True)]))
+            if item and item['title'] != statement['text']:
+                out.append('原要求 ' + md_text(statement['text']))
+            if item:
+                out.append('范围 ' + md_text(item['scope']) + ' · 目的 ' + md_text(item['purpose']))
+                for label, field in [('怎样算达到要求', 'acceptance'), ('还需确认什么', 'open_questions')]:
+                    if item[field]:
+                        out.append(label + '\n\n' + '\n'.join('- ' + md_text(line) for line in item[field]))
+            else:
+                out.append('本版全景未单列判断标准。先查阅原要求和来源，仍不明确时请要求提出方确认达标结果与适用条件。')
+            rows = panorama['relations'].get(key, [])
+            if not any(row['relation'] == 'direct' for row in rows):
+                out.append('本目标下还没有登记直接承担这条要求的能力。需要核对哪项能力承担要求中的行为。')
+            for row in rows:
+                cap = row['capability_ref']['id']
+                out.append('<span data-panorama-edge="' + esc(row['id']) + '"></span>\n\n' +
+                           relation_label(row) + ' ' + read_link(capability_label(caps, cap, panorama), anchor('shared/' + cap), True)
+                           + ' · ' + md_text(row['behavior']))
+                if relation_scope(row):
+                    out.append('承担范围 ' + '、'.join(md_text(text) for text in relation_scope(row)))
+                if row['uncovered']:
+                    out.append('这项能力还没有说明的范围 ' + '、'.join(md_text(text) for text in row['uncovered']))
+                out.append('关联依据 ' + md_text(row['rationale']) + '。' +
+                           '、'.join(statement_link(data, statements[ref['id']], True) for ref in row.get('basis_refs', [])))
+                if row.get('inference'):
+                    out.append('这条关联含推断 ' + '、'.join(md_text(text) for text in row['inference']))
+            for gap in panorama['gaps'].get(key, []):
+                out.append(md_text(gap['reason']) + '\n\n' + md_text(gap['next_action']) + ' · ' + md_text(gap['id']))
+            for child in profile['requirement_refs']:
+                if details.get((tp, child), {}).get('parent_statement_id') == rid:
+                    requirement(child, level + 1)
+        for rid in profile['requirement_refs']:
+            if not details.get((tp, rid), {}).get('parent_statement_id'):
+                requirement(rid)
+    return '\n\n'.join(out)
+
+
+def panorama_markdown_relationships(data, panorama, caps, statements):
+    out = ['<a id="relationship-check"></a>', '## 关系检查']
+    profiles = data['kym'].get('target_profiles', [])
+    if not profiles:
+        return '\n\n'.join(out + ['确认目标和要求之后，可以在这里核对责任关系。'])
+    out.append('空白表示本版没有登记关联。可按目标查矩阵，也可按一项能力反查。')
+    nums = panorama['numbers']
+    headers = ['要求'] + [read_link(nums[cap], anchor('shared/' + cap), True) for cap in nums]
+    def row(values):
+        return '| ' + ' | '.join(values) + ' |'
+    for profile in profiles:
+        tp = profile['id']
+        out.append('### ' + md_text(profile['label']) + ' · 责任矩阵')
+        table = [row(headers), row(['---'] * len(headers))]
+        for rid in profile['requirement_refs']:
+            key = (tp, rid)
+            title = panorama['requirements'].get(key, {}).get('title', statements[rid]['text'])
+            cells = [read_link(title, panorama_requirement_anchor(data, tp, rid), True)]
+            indexed = {}
+            for edge in panorama['relations'].get(key, []):
+                indexed.setdefault(edge['capability_ref']['id'], []).append('直接' if edge['relation'] == 'direct' else '支撑')
+            cells.extend('、'.join(dict.fromkeys(indexed.get(cap, []))) for cap in nums)
+            table.append(row(cells))
+        out.append('\n'.join(table))
+    out.append('### 按能力反查目标与要求')
+    for key in nums:
+        out.append('- ' + read_link(capability_label(caps, key, panorama), anchor('shared/' + key), True) +
+                   ' · ' + ('、'.join(panorama_backlinks(data, panorama, key, statements, True)) or '尚无登记关系'))
+    return '\n\n'.join(out)
+
+
 def markdown_page(data, report, audited, links):
     findings, nodes, caps, _, records, tree, statements = audited
     detail, kym, model = data['detail'], data['kym'], data.get('model')
-    profiles, membership, group_for = reader_structure(data, nodes, caps)
+    panorama = data.get('_panorama') if not model else None
+    if not model and panorama is None:
+        panorama = panorama_data(data, caps, statements)
+    profiles, membership, group_for = reader_structure(data, nodes, caps, panorama)
+    capability_order = panorama['numbers'] if panorama is not None else sorted(caps)
     out = ['# ' + md_text(kym.get('product_id', '候选')) + ' · ' + ('TCO' if model else 'KYM') + ' 详细阅读',
-           '', '本文件为候选阅读伴随，不创建业务批准、覆盖接受态或运行保证。', '', '## 阅读目的与范围', '',
-           md_text(detail['intake']['purpose']), '', '读者：' + md_text(detail['intake']['audience']) + '；模式：' + md_text(detail['intake']['mode']) + '；回答状态：' + md_text(detail['intake']['status']) + '（answered=已回答；assumed=假设；pending=待确认）。', '', '### 假设', '']
+           '', '本文件为候选阅读伴随，不创建业务批准、覆盖接受态或运行保证。', '']
+    if panorama is not None:
+        out.extend([panorama_markdown(data, panorama, caps, statements, links), ''])
+    out.extend(['## 阅读目的与范围', '',
+           md_text(detail['intake']['purpose']), '', '读者：' + md_text(detail['intake']['audience']) + '；模式：' + md_text(detail['intake']['mode']) + '；回答状态：' + md_text(detail['intake']['status']) + '（answered=已回答；assumed=假设；pending=待确认）。', '', '### 假设', ''])
     add = out.append
     def bullets(values, empty='未提供，待确认。'):
         if values:
@@ -975,11 +1440,15 @@ def markdown_page(data, report, audited, links):
     add('## 阅读质量与证据边界\n')
     add('错误 ' + str(report['error_count']) + '；提醒 ' + str(report['warning_count']) + '。伴随检查不替代候选包 schema/语义门禁。\n')
     bullets([f['code'] + ' · ' + f['subject_id'] + ' · ' + f['message'] for f in findings], '未发现伴随结构错误；业务语义仍须独立审查。')
-    add(_FULL.readings(data, markdown=True, links=links))
-    add(_analysis_reading(data, caps, markdown=True))
+    add(_FULL.readings(data, markdown=True, links=links).replace('](', '&#93;('))
+    add(_analysis_reading(data, caps, markdown=True, include_requirements=panorama is None).replace('](', '&#93;('))
     add('## 完整原 KYM 树与来源规则\n')
-    add(source_tree_html(data, caps, statements))
-    add('## 目标 TP → 分组 Mc → 共享能力 M\n')
+    # Raw source Markdown in the HTML tree is literal text, not reader navigation.
+    add(source_tree_html(data, caps, statements, links=links).replace('](', '&#93;('))
+    add('<a id="business-navigation"></a>\n')
+    add('## Product / Business Rules · 目标 → 能力分组 → 能力\n')
+    if panorama is not None and '_analysis_projection' not in data and profiles:
+        add('这里按原树中的要求出处提供导航。具体责任仍需逐条确认。\n')
     add('TP 数 ' + str(len(profiles)) + '；唯一 M/规则数 ' + str(len(caps)) + '。Mc 只分组，不作为覆盖分母；此处不计算覆盖率。\n')
     if not profiles:
         add('来源未提供 Target Profile；只展示能力与待确认项。\n')
@@ -993,11 +1462,15 @@ def markdown_page(data, report, audited, links):
         add('<a class="capability" data-m="' + esc(key) + '" id="' + anchor(view_key) + '"></a>\n')
         add(_analysis_alias(data, 'tco_m' if model else 'kym_node', key))
         add(_rule_reading(data, links, markdown=True, capability={'namespace':'tco_m' if model else 'kym_node','id':key}))
-        add('#' * level + ' ' + md_text(node.get('title', key)) + ' · ' + md_text(key) + '\n')
+        add('#' * level + ' ' + md_text(capability_label(caps, key, panorama)) + '\n')
         add('共享 M/规则：' + md_text(key) + '；定义摘要：' + capability_identity(data, nodes, records, key) + '\n')
         add('本 M：' + md_text(capability_gaps(detail, findings, key)) + '\n')
         add('分组：' + md_text(group_for(key)) + '\n')
-        add(_FULL.readings(data, markdown=True, links=links, select=('model' if model else 'kym', key)))
+        if panorama is not None:
+            back = panorama_backlinks(data, panorama, key, statements, markdown=True)
+            if back:
+                add('所服务的目标与要求 ' + '、'.join(back) + '\n')
+        add(_FULL.readings(data, markdown=True, links=links, select=('model' if model else 'kym', key)).replace('](', '&#93;('))
         if model:
             add(ecq_capability(data, key, links, markdown=True, tps=[namespace.split('/')[1]] if namespace.startswith('tp/') else []))
         if model:
@@ -1045,7 +1518,7 @@ def markdown_page(data, report, audited, links):
         add('#' * (level + 1) + ' 输入 Input\n')
         bullets(cap['inputs'])
         add('#' * (level + 1) + ' 流程图与详细步骤\n')
-        add(_FULL.flow(cap, view_key, markdown=True))
+        add(_FULL.flow(cap, view_key, markdown=True).replace('](#', '&#93;(#'))
         add('#' * (level + 1) + ' 输出 Output\n')
         bullets(cap['outputs'])
         add('#' * (level + 1) + ' 代表例子\n')
@@ -1079,18 +1552,24 @@ def markdown_page(data, report, audited, links):
             add(target_contract(original_profile, markdown=True))
         groups = {}
         for key in membership[profile['id']]:
-            groups.setdefault(group_for(key), []).append(key)
-        for label, keys in groups.items():
+            groups.setdefault(panorama_group_key(panorama, group_for(key), key), []).append(key)
+        for (group_id, label), keys in groups.items():
             add('#### ' + md_text(label) + '\n')
+            if panorama is not None and group_id:
+                add('分组标识 ' + md_text(group_id) + '\n')
             for key in keys:
-                add('- [' + md_text(caps[key].get('title', key) + ' · ' + key) + '](#' + anchor('shared/' + key) + ')')
+                add('- [' + md_text(capability_label(caps, key, panorama)) + '](#' + anchor('shared/' + key) + ')')
             add('')
         add('同目标其他 M 的缺口见各自条目；全局问题见独立区域。\n')
+    add('<a id="capability-details"></a>\n')
     add('## Business Rules 共享能力详页\n')
-    for key in sorted(caps):
+    for key in capability_order:
         if not any(key in keys for keys in membership.values()):
             add('尚未归入目标的能力。\n')
         render_capability(key, 'shared', 3)
+    if panorama is not None:
+        add(panorama_markdown_relationships(data, panorama, caps, statements) + '\n')
+    add('<a id="global-questions"></a>\n')
     add('## 全局问题（不归入任一 TP/M）\n')
     bullets(detail['global_questions'] + [q['summary'] for q in kym.get('unresolved_questions', []) if q.get('status') == 'open'], '未记录全局问题。')
     add(ecq_overview(data, links, markdown=True))
@@ -1099,6 +1578,7 @@ def markdown_page(data, report, audited, links):
         add('### ' + md_text(profile['label']) + '\n')
         add(md_text(profile['objective']) + '\n')
         add('推荐理由：' + md_text(profile['rationale']) + '\n')
+    add('<a id="reading-sources"></a>\n')
     add('## 来源与模板摘要\n')
     add(md_text(VERSION) + '；模板摘要：' + report['template_sha256'] + '\n')
     for key, binding in detail['bindings'].items():
@@ -1111,7 +1591,11 @@ def markdown_page(data, report, audited, links):
 def render_page(data, report, audited, links):
     findings, nodes, caps, _, records, tree, statements = audited
     detail, kym, model = data['detail'], data['kym'], data.get('model')
-    profiles, membership, group_for = reader_structure(data, nodes, caps)
+    panorama = data.get('_panorama') if not model else None
+    if not model and panorama is None:
+        panorama = panorama_data(data, caps, statements)
+    profiles, membership, group_for = reader_structure(data, nodes, caps, panorama)
+    capability_order = panorama['numbers'] if panorama is not None else sorted(caps)
     css = (SKILL / 'assets/reader.css').read_text(encoding='utf-8')
     js = (SKILL / 'assets/reader.js').read_text(encoding='utf-8')
     js_hash = base64.b64encode(hashlib.sha256(js.encode('utf-8')).digest()).decode('ascii')
@@ -1120,16 +1604,25 @@ def render_page(data, report, audited, links):
            '<title>' + esc(kym.get('product_id', '候选')) + ' · ' + ('TCO' if model else 'KYM') + ' 阅读</title><style>' + css + '</style></head><body>',
            '<header><p class="eyebrow">KYM / TCO · 候选阅读伴随</p><h1>' + esc(kym.get('product_id', '候选')) + ' · ' + ('TCO' if model else 'KYM') + '</h1><p>结构校验与阅读展示不创建业务批准、覆盖接受态或运行保证。</p></header><main>']
     add = out.append
+    if panorama is not None:
+        add('<nav class="reader-nav" aria-label="阅读导航"><a href="#product-overview">产品全景</a>'
+            '<a href="#target-requirements">目标与要求</a><a href="#business-navigation">能力分组</a>'
+            '<a href="#capability-details">能力详情</a><a href="#relationship-check">关系检查</a>'
+            '<a href="#global-questions">待确认问题</a><a href="#reading-sources">来源</a></nav>')
+        add(panorama_intro(data, panorama, statements))
+        add(panorama_requirements(data, panorama, caps, statements, links))
     intake = detail['intake']
     add('<section><h2>阅读目的与范围</h2><p>' + esc(intake['purpose']) + '</p><p>读者：' + esc(intake['audience']) + '；模式：' + esc(intake['mode']) + '；回答状态：' + esc(intake['status']) + '（answered=已回答；assumed=假设；pending=待确认）。</p><h3>假设</h3>' + items(intake['assumptions']) + '</section>')
     add('<section><h2>阅读质量与证据边界</h2><p>错误 ' + str(report['error_count']) + '；提醒 ' + str(report['warning_count']) + '。伴随检查不替代候选包 schema/语义门禁。</p>' + (items([f['code'] + ' · ' + f['subject_id'] + ' · ' + f['message'] for f in findings]) if findings else '<p>未发现伴随结构错误；业务语义仍须独立审查。</p>') + '</section>')
     add(_FULL.readings(data, links=links))
-    add(_analysis_reading(data, caps))
+    add(_analysis_reading(data, caps, include_requirements=panorama is None))
     add('<section><h2>查找与筛选</h2><label>全文搜索 <input id="search" type="search" placeholder="能力、行为、证据"></label><label>目标 TP <select id="tp-filter"><option value="">全部目标</option>' + ''.join('<option value="' + esc(p['id']) + '">' + esc(p['label']) + '</option>' for p in profiles) + '</select></label><label>能力 M <select id="m-filter"><option value="">全部能力</option>' + ''.join('<option value="' + esc(k) + '">' + esc(n.get('title', k)) + '</option>' for k, n in sorted(caps.items())) + '</select></label><button id="expand" type="button">展开当前能力</button><p id="filter-count" aria-live="polite"></p></section>')
     tree_insertion = len(out)
-    add('<section><h2>目标 TP → 分组 Mc → 共享能力 M</h2><p>TP 数 ' + str(len(profiles)) + '；唯一 M/规则数 ' + str(len(caps)) + '。Mc 只分组，不作为覆盖分母；此处不计算覆盖率。</p>')
+    add('<section id="business-navigation"><h2>目标 TP → 分组 Mc → 共享能力 M</h2><p>TP 数 ' + str(len(profiles)) + '；唯一 M/规则数 ' + str(len(caps)) + '。Mc 只分组，不作为覆盖分母；此处不计算覆盖率。</p>')
     if not profiles:
         add('<p class="notice">来源未提供 Target Profile；以下只展示能力与待确认项。</p>')
+    elif panorama is not None and '_analysis_projection' not in data:
+        add('<p>这里按原树中的要求出处提供导航。具体责任仍需逐条确认。</p>')
     if not model:
         for branch in empty_rule_branches(kym):
             add('<details class="empty-rule" open><summary>' + esc(branch.get('title', branch['id'])) + '（空分支，待确认）</summary><p>来源未提供业务规则条目；保持空分支，不虚构能力或详细内容。</p></details>')
@@ -1137,11 +1630,15 @@ def render_page(data, report, audited, links):
         node = caps[key]
         view_key = namespace + '/' + key
         cap = detail['capabilities'].get(key)
-        add('<details class="capability" id="' + anchor(view_key) + '" data-m="' + esc(key) + '" data-tps="' + esc(json.dumps(tps, ensure_ascii=False)) + '" data-context="' + esc(namespace) + '" data-definition-sha256="' + capability_identity(data, nodes, records, key) + '"><summary>' + esc(node.get('title', key)) + ' · ' + esc(key) + '</summary><p>分组：' + esc(group_for(key)) + '</p>')
+        add('<details class="capability" id="' + anchor(view_key) + '" data-m="' + esc(key) + '" data-tps="' + esc(json.dumps(tps, ensure_ascii=False)) + '" data-context="' + esc(namespace) + '" data-definition-sha256="' + capability_identity(data, nodes, records, key) + '"><summary>' + esc(capability_label(caps, key, panorama)) + '</summary><p>分组：' + esc(group_for(key)) + '</p>')
         add(_analysis_alias(data, 'tco_m' if model else 'kym_node', key))
         add(_rule_reading(data, links, capability={'namespace':'tco_m' if model else 'kym_node','id':key}))
-        if '_rule_reading' in data:
-            add('<p><a class="return-target" hidden>返回此前目标入口</a></p>')
+        if panorama is not None or '_rule_reading' in data:
+            add('<p><a class="return-target" hidden>返回此前入口</a></p>')
+        if panorama is not None:
+            back = panorama_backlinks(data, panorama, key, statements)
+            if back:
+                add('<p>所服务的目标与要求 ' + '、'.join(back) + '</p>')
         add(_FULL.readings(data, links=links, select=('model' if model else 'kym', key)))
         add('<p class="local-gaps">本 M：' + esc(capability_gaps(detail, findings, key)) + '</p>')
         if model:
@@ -1196,15 +1693,17 @@ def render_page(data, report, audited, links):
             add(target_contract(original_profile))
         groups = {}
         for key in membership[profile['id']]:
-            groups.setdefault(group_for(key), []).append(key)
-        for label, keys in groups.items():
+            groups.setdefault(panorama_group_key(panorama, group_for(key), key), []).append(key)
+        for (group_id, label), keys in groups.items():
             add('<details class="mc-group" open><summary>' + esc(label) + '</summary>')
+            if panorama is not None and group_id:
+                add('<p>分组标识 ' + esc(group_id) + '</p>')
             for key in keys:
-                add('<p><a class="capability-link" data-m="' + esc(key) + '" href="#' + anchor('shared/' + key) + '">' + esc(caps[key].get('title', key) + ' · ' + key) + '</a></p>')
+                add('<p><a class="capability-link" data-m="' + esc(key) + '" href="#' + anchor('shared/' + key) + '">' + esc(capability_label(caps, key, panorama)) + '</a></p>')
             add('</details>')
         add('<p>同目标其他 M 的缺口见各自条目；全局问题见独立区域。</p></details>')
-    add('</section><section><h2>共享能力 M：唯一说明、流程与证据</h2>')
-    for key in sorted(caps):
+    add('</section><section id="capability-details"><h2>共享能力 M：唯一说明、流程与证据</h2>')
+    for key in capability_order:
         tps = [p['id'] for p in profiles if key in membership[p['id']]]
         if not tps:
             add('<h3>尚未归入目标的能力</h3>')
@@ -1212,19 +1711,21 @@ def render_page(data, report, audited, links):
     add('</section>')
     business_content = ''.join(out[tree_insertion:])
     del out[tree_insertion:]
-    full_tree = source_tree_html(data, caps, statements, business_content)
+    full_tree = source_tree_html(data, caps, statements, business_content, links)
     # Malformed/legacy trees without Business Rules still expose all capabilities.
     if business_content not in full_tree:
         full_tree += business_content
     add('<section><h2>完整原 KYM 树与来源业务规则</h2>' + full_tree)
     add('</section><section id="global-questions"><h2>全局问题（不归入任一 TP/M）</h2>' + items(detail['global_questions'] + [q['summary'] for q in kym.get('unresolved_questions', []) if q.get('status') == 'open']) + '</section><section><h2>建议目标切片（候选，未写入 canonical TP）</h2>')
     for p in intake['proposed_profiles']:
-        add('<article><h3>' + esc(p['label']) + '</h3><p>' + esc(p['objective']) + '</p><p>推荐理由：' + esc(p['rationale']) + '</p></article>')
+        add('<article><h3>' + esc(p['label']) + '</h3><p>' + esc(p.get('objective', p.get('description', '目标结果待确认'))) + '</p><p>推荐理由：' + esc(p['rationale']) + '</p></article>')
     if '_ecq' in data:
         add('</section><section class="ecq-overview">' + ecq_overview(data, links))
     add('</section>')
+    if panorama is not None:
+        add(panorama_relationships(data, panorama, caps, statements))
     add(_rule_reading(data, links))
-    add('<section><h2>来源与模板摘要</h2><p>' + esc(VERSION) + '；模板摘要：' + esc(report['template_sha256']) + '</p><ul>')
+    add('<section id="reading-sources"><h2>来源与模板摘要</h2><p>' + esc(VERSION) + '；模板摘要：' + esc(report['template_sha256']) + '</p><ul>')
     for key, binding in detail['bindings'].items():
         add('<li><a href="' + esc(links[binding['path']]) + '">' + esc(key + ': ' + binding['path']) + '</a> · sha256:' + esc(binding['sha256']) + '</li>')
     add('</ul><p>详细伴随：<a href="' + esc(links[('generated', 'detail')]) + '">reader-detail.json</a>；检查：<a href="' + esc(links[('generated', 'report')]) + '">reader-report.json</a>。</p></section></main><script>' + js + '</script></body></html>')
@@ -1445,6 +1946,8 @@ def main(argv=None, *, _analysis_state=None):
             load_ecq(workspace, paths, data, args.ecq)
         data['_require_full'] = args.require_full
         audited = audit(workspace, paths, data)
+        if 'model' not in data:
+            data['_panorama'] = panorama_data(data, audited[2], audited[6])
         if '_rule_reading' in data:
             actual = {(row['namespace'], row['id']) for row in json.loads(data['_rule_reading'][1].raw)['capabilities']}
             expected = {('tco_m' if 'model' in data else 'kym_node', key) for key in audited[2]}
@@ -1492,7 +1995,7 @@ def main(argv=None, *, _analysis_state=None):
                     link = quote(rel, safe='/')
                 else:
                     reader_rel = 'readable/' + digest(rel.encode('utf-8')) + '.html'
-                    copies[reader_rel] = source_page(name, text, '../' + quote(rel, safe='/'), payload).encode('utf-8')
+                    copies[reader_rel] = source_page(name, text, '../' + quote(rel, safe='/'), payload).encode('utf-8-sig')
                     link = quote(reader_rel, safe='/')
                 if '_rule_reading' in data and isinstance(key, str) and key in links:
                     if source_key_bytes[key] != payload:
@@ -1506,23 +2009,40 @@ def main(argv=None, *, _analysis_state=None):
                     rel += '.txt'
                 add_source(binding['path'], rel, data['_input_bytes'][key], binding['path'])
             for ref, path in audited[3].items():
-                rel = 'sources/evidence/' + ref
+                base, separator, fragment = ref.partition('#')
+                rel = 'sources/evidence/' + base
                 if path.suffix.lower() in {'.html', '.htm', '.svg', '.js', '.xml', '.xhtml'}:
                     rel += '.txt'
-                add_source(ref, rel, evidence_bytes[ref], ref)
+                add_source(base, rel, evidence_bytes[ref], base)
+                if separator:
+                    links[ref] = links[base] + '#' + fragment
             add_source(('generated', 'detail'), 'sources/reader-detail.json', data['_input_bytes']['detail'], 'reader-detail.json')
-            if '_rule_reading' in data:
+            source_captures = None
+            if _analysis_state is not None:
+                source_captures = {}
                 bundle = _analysis_state['bundle']
                 roles = {row.role: row for row in bundle.components}
                 metadata = json.loads(bundle.audit_context_raw)
                 for role, original in metadata['role_refs'].items():
                     snapshot = roles[role]
                     relative = original['path'] if original['path_scope'] == 'workspace' else '.kym-tco/' + bundle.product_id + '/' + original['path']
+                    prefix = '.kym-tco/' + bundle.product_id + '/'
+                    if relative.startswith(prefix) and relative[len(prefix):].startswith('sources/'):
+                        source_captures[relative[len(prefix):]] = snapshot.raw
+                    if '_rule_reading' not in data:
+                        continue
                     # 路径已经由capture校验；用捕获原字节生成惰性文本页，绝不重读原路径。
                     rel = 'sources/analysis/' + digest(relative.encode()) + '.txt'
                     add_source(relative, rel, snapshot.raw, relative)
                     if snapshot.relative_path != relative:
                         add_source(snapshot.relative_path, rel, snapshot.raw, relative)
+            if 'model' not in data:
+                for manifest, snapshot in kym_source_snapshots(data, workspace, source_captures):
+                    key = ('kym_source', manifest['source_id'])
+                    rel = 'sources/kym/' + digest(manifest['source_id'].encode()) + '.txt'
+                    label = manifest.get('original_name', manifest['source_id'])
+                    add_source(key, rel, snapshot, label)
+                    links[key] = (links[key], label)
             if '_ecq' in data:
                 for (base, value), payload in data['_ecq_bytes'].items():
                     root = workspace if base == 'workspace' else SKILL
@@ -1554,7 +2074,7 @@ def main(argv=None, *, _analysis_state=None):
                 target = output / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(payload)
-            (output / 'reader.html').write_text(page, encoding='utf-8')
+            (output / 'reader.html').write_text(page, encoding='utf-8-sig')
             (output / 'reader.md').write_text(markdown, encoding='utf-8')
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if report['error_count'] else 0

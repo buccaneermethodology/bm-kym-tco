@@ -5,17 +5,17 @@ description: Build or revise candidate TCO models, Target Profiles and Coverage 
 
 # Build TCO Coverage
 
-The agent performs semantic decomposition; `tco` validates candidate data.
-
-先读 [引导与用途](references/guided-generation.md)，复用KYM阶段答案；关键未知先交流，用户可选择直接一稿。默认按 [固定详细reader](references/reader-workflow.md) 交付TP→Mc→M、详细TSP/流程/IPO及逐行为证据判断表；用户示例见 [prompts](references/prompt-examples.md)。
+先读[引导与用途](references/guided-generation.md)，复用 KYM 已有答案。用户可直接出稿，示例见 [prompts](references/prompt-examples.md)。
 
 ## 默认完整阅读
 
-每次正式生成/更新按[阅读合同](references/reader-workflow.md)盘点全部实际TSP与步骤，细述对象、边界、目的及逐步输入/动作/结果，用树表和传统SVG交付。短prompt同样完整。正式reader声明`full_detail.v1`并在validate/render传`--require-full`；具体未知单列，旧稿标legacy。
+每次生成或更新按[阅读合同](references/reader-workflow.md)交付 TP→Mc→M、TSP、流程/IPO 及逐行为证据。使用同一份 `reader-detail.json` 生成 HTML 和 Markdown，声明 `full_detail.v1`，validate/render 均传 `--require-full`。保留旧稿身份与具体未知。
+
+逐 M 查职责、贡献、必需规则的证据、缺口影响和下一步验收。分别记录各入口的正反观察、输入版本、实际输出及适用条件。输出与规则可以一对多，证据范围须逐条可查。
 
 ## Preconditions
 
-1. Run `tco --help`. Missing: fill `references/doctor-cli-missing-report.json` and print stdout; no semantic verdict. Available: run `tco --workspace <workspace> doctor --product-id <id> --skill-dir <skill-dir> --expected-cli-version 0.4.10`. `ready` means environment only.
+1. Run `tco --help`. Missing: fill `references/doctor-cli-missing-report.json` and print stdout; no semantic verdict. Available: run `tco --workspace <workspace> doctor --product-id <id> --skill-dir <skill-dir> --expected-cli-version 0.4.11`. `ready` means environment only.
 2. Require explicit candidate KYM revision/profile inputs and source boundaries.
 3. Read [references/tco-contract.md](references/tco-contract.md) when drafting model, Coverage, or project config.
 4. Read [references/tco-modeling-guide.md](references/tco-modeling-guide.md) completely when decomposing M/TSP, preserving Profiles, assigning Coverage, or reviewing gaps. It guides analysis; the contract/CLI remain authoritative.
@@ -36,7 +36,7 @@ Source Skills remain unreleased; released CLI/Skill identities must match. Progr
 
 For task/Goal-driven updates, read [references/tco-progress.md](references/tco-progress.md). Keep stable M1 capabilities; link independently acceptable progress items and each included task's actual contribution. Record evidence-only changes, new gaps, regressions or no-change reasons as well as forward movement. Use a new snapshot with an explicit baseline and cutoff; retain unresolved atomic requirements and historical unknowns. Never force a Coverage/lifecycle upgrade because a task ended, or turn task counts into product completion rates. Reference task IDs from the project's execution system; this companion does not own task lifecycle or schedule work.
 
-After existing CLI candidate checks/package, run `python3 <resolved-build-tco-skill-dir>/scripts/progress.py validate --workspace <workspace> --progress <progress.json>`, then `render` with the same inputs and `--output-dir <new-directory>`. Validation failure blocks the progress preview; it does not change the original candidate. Return both the CLI tco-preview.html and the progress Markdown/HTML. Show before/after capability axes and bound CLI report results separately from local progress; absent reports mean unknown, not zero or pass. These steps apply to both external and internal workspace routes.
+After CLI candidate checks, use `scripts/progress.py validate` and `render` per the progress reference. Return CLI tco-preview.html and the progress directory with HTML, Markdown and technical originals. Keep before/after candidate axes and bound CLI results separate from progress. Missing reports remain unknown. A validation error blocks the progress preview.
 
 ### Internal tool-development repository
 

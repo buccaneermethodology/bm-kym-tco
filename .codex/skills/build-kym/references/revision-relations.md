@@ -14,6 +14,8 @@ KYM旧schema保持不变。input-index、revision-relations body和registry均�
 
 目标关系必须逐TP要求判断：直接承担该要求用direct；为完成该要求必需的前置/组成支撑用support并说明dependency_kind；仅相关、可选工具、同名或泛化有益不能冒充贡献。每条关系说明行为、理由、实际basis refs、contribution_scope和uncovered；缺直接责任或支持不足显式写gap。要求与能力没有同一statement ref不等于无贡献，必须读行为。一个M可服务多个TP，正文仍唯一，各TP链接同一能力；不复制M凑覆盖。
 
+同一要求可在多个目标下出现。逐个目标判断贡献，并在正向表、矩阵、反向表使用同一目标与要求组合；一条边只在其登记目标内生效。直接责任尚未确认、贡献只覆盖局部或已有实施材料缺当前证据时，分别说明实际缺口。保留未分配能力，便于核对是否为其他目标服务。
+
 ## 显式捕获与归档
 
 input-index列draft、真实base（如有）、relations、registry及可选rule_trace/model的FileRef。每个FileRef恰为path_scope/path/byte_sha256；所有路径必须位于允许workspace/product_root，不读取approval/receipt/authorization、Dashboard或KB truth等保护面。

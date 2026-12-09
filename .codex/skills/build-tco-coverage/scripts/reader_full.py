@@ -1,6 +1,8 @@
 """完整阅读伴随的局部门禁与离线 SVG；不产生业务批准。"""
 import html
 import hashlib
+import mimetypes
+from pathlib import Path
 import re
 import textwrap
 from collections import Counter
@@ -8,6 +10,40 @@ import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
 PROFILE = 'full_detail.v1'
+
+
+def source_text(payload, name):
+    if payload.startswith((b'%PDF-', b'%!PS', b'PK\x03\x04', b'GIF87a', b'GIF89a', b'\x89PNG', b'\xff\xd8\xff', b'RIFF', b'\x7fELF')):
+        return None
+    mime = mimetypes.guess_type(name)[0]
+    if mime and not (mime.startswith('text/') or mime in {'application/json', 'application/xml', 'application/javascript', 'image/svg+xml'} or mime.endswith(('+json', '+xml'))):
+        return None
+    try:
+        decoded = payload.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return None
+    if any(ord(ch) < 32 and ch not in '\r\n\t' for ch in decoded):
+        return None
+    return decoded
+
+
+def source_lines(text):
+    normalized = text.replace('\r\n', '\n').replace('\r', '\n')
+    return normalized.removesuffix('\n').split('\n') if normalized else []
+
+
+def source_page(name, content, raw_href, payload, return_href):
+    esc = html.escape
+    css = (Path(__file__).resolve().parents[1] / 'assets/reader.css').read_text(encoding='utf-8')
+    lines = '\n'.join(f'<span id="L{number}"><a href="#L{number}" aria-label="第 {number} 行">{number}</a> {esc(line)}</span>'
+                      for number, line in enumerate(source_lines(content), 1))
+    return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
+            '<title>' + esc(name) + ' · 来源阅读</title><style>' + css + ' pre span:target{background:#ffe59a} pre a{user-select:none;color:#4a637c}</style></head>'
+            '<body><header><h1>来源阅读</h1><p>' + esc(name) + '</p></header><main><section>'
+            '<p><a href="' + esc(return_href) + '">返回阅读入口</a> · <a href="' + esc(raw_href) + '" download>下载原文件（保留原始字节）</a></p>'
+            '<p>原文件摘要：sha256:' + hashlib.sha256(payload).hexdigest() + '</p>'
+            '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + lines + '</pre></section></main></body></html>')
 
 def safe_id(value):
     return 'a-' + hashlib.sha256(str(value).encode()).hexdigest()[:20]
@@ -181,7 +217,20 @@ def verify_graph(svg, cap):
     return True
 
 
-def flow(cap, view, markdown=False):
+def provenance_html(value, links):
+    esc = html.escape
+    refs = []
+    for ref in value.get('source_refs', []):
+        href = links.get(ref) or links.get(ref.partition('#')[0])
+        refs.append('<a href="' + esc(href) + '">' + esc(ref) + '</a>' if href else esc(ref))
+    parts = [' · '.join(refs)] if refs else []
+    for field, label in [('inference', '推断'), ('unknowns', '未知及确认动作')]:
+        if value.get(field):
+            parts.append(label + '：' + esc(text(value[field])))
+    return '<br>'.join(parts)
+
+
+def flow(cap, view, markdown=False, links=None):
     esc = lambda v: html.escape(str(v), quote=True).replace('\n', '<br>')
     svg = graph(cap, view)
     verify_graph(svg, cap)
@@ -194,8 +243,14 @@ def flow(cap, view, markdown=False):
     out.append('<p>' + esc('进入条件：' + cap.get('entry_description', '旧稿未提供，不猜入口。')) + '</p>')
     out.append('<h3>处理 Process</h3>')
     for step in cap['process']:
-        out.append('<article id="' + safe_id(view + '/' + step['id']) + '"><h4>' + esc(step['label']) + '</h4><table><tr><th>输入</th><td>' + esc(text(step.get('inputs', ['旧稿未提供']))) + '</td></tr><tr><th>具体动作</th><td>' + esc(step['description']) + '</td></tr><tr><th>结果</th><td>' + esc(step.get('result', '旧稿未提供')) + '</td></tr><tr><th>后续条件</th><td>' + esc(text([e['condition'] + ' → ' + e['to'] for e in step['transitions']]) if step['transitions'] else '真实终止步骤，无后继转移。') + '</td></tr><tr><th>来源 / 推断 / 未知</th><td>' + esc(text({f: step.get(f, []) for f in ('source_refs', 'inference', 'unknowns')})) + '</td></tr></table><a href="' + (filename if markdown else '') + '#' + safe_id(view + '/graph/' + step['id']) + '">返回本图步骤节点</a></article>')
-    out.append('<p>' + esc('终止与继续：' + text(cap.get('termination', '旧稿未提供；不推定持续或结束条件。'))) + '</p>')
+        out.append('<article id="' + safe_id(view + '/' + step['id']) + '"><h4>' + esc(step['label']) + '</h4><table><tr><th>输入</th><td>' + esc(text(step.get('inputs', ['旧稿未提供']))) + '</td></tr><tr><th>具体动作</th><td>' + esc(step['description']) + '</td></tr><tr><th>结果</th><td>' + esc(step.get('result', '旧稿未提供')) + '</td></tr><tr><th>后续条件</th><td>' + esc(text([e['condition'] + ' → ' + e['to'] for e in step['transitions']]) if step['transitions'] else '本图无后继转移；实际结束条件见下方。') + '</td></tr><tr><th>来源与待确认</th><td>' + provenance_html(step, links or {}) + '</td></tr></table><a href="' + (filename if markdown else '') + '#' + safe_id(view + '/graph/' + step['id']) + '">返回本图步骤节点</a></article>')
+    termination = cap.get('termination')
+    if termination:
+        out.append('<p>终止与继续：' + esc(termination['description']) + '<br>' + esc(termination['continuation']) + '</p>')
+        if termination['unknowns']:
+            out.append('<p>待确认：' + esc(text(termination['unknowns'])) + '</p>')
+    else:
+        out.append('<p>终止与继续：旧稿未提供。</p>')
     return '\n'.join(out)
 
 
@@ -216,13 +271,8 @@ def readings(data, markdown=False, links=None, select=None):
             node = sources[namespace].get(key, {})
             if not select and ((namespace == 'model' and node.get('node_kind') == 'm1') or (namespace == 'kym' and 'model' not in data and key in data['detail']['capabilities'])):
                 continue
-            out.append('<details><summary>' + esc(namespace + ' · ' + key + ' · ' + node.get('title', key)) + '</summary><table><tr><th>字段</th><th>来源原值</th><th>具体解释</th><th>来源、推断与未知</th></tr>')
+            out.append('<details' + (' open' if select else '') + '><summary>' + esc(namespace + ' · ' + key + ' · ' + node.get('title', key)) + '</summary><table><tr><th>字段</th><th>说明</th><th>来源与待确认</th></tr>')
             for field, value in fields.items():
-                refs = []
-                for ref in value['source_refs']:
-                    base, sep, pointer = ref.partition('#')
-                    href = (links or {}).get(base)
-                    refs.append('<a href="' + esc(href) + '">' + esc(ref) + '</a>' if href else esc(ref))
-                out.append('<tr><th>' + {'topic':'主题', 'scope':'范围', 'purpose':'目的'}[field] + '</th><td>' + esc(text(node.get(field, '源字段未提供'))) + '</td><td>' + esc(value['text']) + '</td><td>' + '；'.join(refs) + '<br>' + esc(text({'推断':value['inference'], '未知及确认动作':value['unknowns']})) + '</td></tr>')
+                out.append('<tr><th>' + {'topic':'主题', 'scope':'范围', 'purpose':'目的'}[field] + '</th><td>' + esc(value['text']) + '</td><td>' + provenance_html(value, links or {}) + '</td></tr>')
             out.append('</table></details>')
     return ''.join(out) + '</section>'

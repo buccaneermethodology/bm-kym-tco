@@ -43,25 +43,25 @@ PROFILE_ID = "codex_repo_local_skill_workflow_v1"
 EXTERNAL_PROFILE_ID = "installed_cli_external_workspace_v1"
 EXTERNAL_SKILL_DISTRIBUTIONS = {
     "build-kym": {
-        "distribution_version": "v0.4.10",
+        "distribution_version": "v0.4.11",
         "release_status": "released",
-        "skill_byte_digest": "sha256:92b6ea6bee1926f06b58aee614e8b82dc57de23cd3f562c8eca4a45ee0eadc2b",
-        "skill_tree_digest": "sha256:98878e5126bb29f048584967062e91a36e83e6d5f482f00a98d960d75b4f0ba3",
-        "distribution_manifest_digest": "sha256:51e7476b9d32ef8f31099182cf9684a2e230821b00979e967ca062af98b5e557",
+        "skill_byte_digest": "sha256:74483b1a692497fba4874b306ca9f702a0505a9776d33265144959686ff00927",
+        "skill_tree_digest": "sha256:b4993af1f3edd791816e1234234f6270782ce5ae6a3dc45e876abe6ceaf37bf8",
+        "distribution_manifest_digest": "sha256:3856d66f7e7c5d98606f8116010ee7c30d657ed5fc95c262600774aa1905df82",
     },
     "build-tco-coverage": {
-        "distribution_version": "v0.4.10",
+        "distribution_version": "v0.4.11",
         "release_status": "released",
-        "skill_byte_digest": "sha256:f419c8f05ce81808f7e6f578fa6467fa7723e9c3cd12211aa30723ed1246545d",
-        "skill_tree_digest": "sha256:f82f7eba597d15a01cab457701b25425353ca74253bb5b6abe65c8fd20abe531",
-        "distribution_manifest_digest": "sha256:9a500efb6a04a59c1d95728c9bcfba0b8f42a77c0f71ce9ebf5d580b617a557c",
+        "skill_byte_digest": "sha256:754447d4717ba02a46a5a0766a2269823960f2e9355eabdf553a2faa93602a09",
+        "skill_tree_digest": "sha256:839aecd268d42c3493454ff4001683fc36d69613da2e4851229ad2787cf9c21f",
+        "distribution_manifest_digest": "sha256:4e3c8c3a32bbcdfb86075fb7d62232e1cf423d23baaabfe04e70ab1f933fc3a5",
     },
 }
 
 PRODUCTION_ENTRY = "kym_tco.supported_host:materialize_and_validate"
 PROTOCOL = "skill_materialization_pipeline_v1"
 EXPECTED_REGISTRY_DIGEST_V1 = "sha256:40c863309f18428450b0b7540f5e62ce0e6cf0f2fdd380a2c252bcc843d24db0"
-EXPECTED_REGISTRY_DIGEST_V2 = "sha256:cc1d16d03034d81cd10bf59108103f5a9cd3f6c02fb0354770e72ed7928465e1"
+EXPECTED_REGISTRY_DIGEST_V2 = "sha256:38a727c52b9e1648f2ee7e9e90494aec1cde8ab2600be981d44efa54584416b6"
 EXPECTED_REGISTRY_DIGEST = EXPECTED_REGISTRY_DIGEST_V2
 REQUIRED_CAPABILITIES = {
     "workspace_bytes_read", "candidate_materialize", "repo_local_cli_invoke",

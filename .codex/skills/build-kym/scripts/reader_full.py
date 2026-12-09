@@ -320,13 +320,22 @@ def readings(data, markdown=False, links=None, select=None):
             node = sources[namespace].get(key, {})
             if not select and ((namespace == 'model' and node.get('node_kind') == 'm1') or (namespace == 'kym' and 'model' not in data and key in data['detail']['capabilities'])):
                 continue
-            out.append('<details><summary>' + esc(namespace + ' · ' + key + ' · ' + node.get('title', key)) + '</summary><table><tr><th>字段</th><th>来源原值</th><th>具体解释</th><th>来源、推断与未知</th></tr>')
+            identity = esc(namespace + ' · ' + key + ' · ' + node.get('title', key))
+            out.append('<details data-node-identity="' + identity + '"><summary>' + esc(node.get('title', key)) + ' · 主题、范围与目的</summary><dl>')
+            evidence = {}
             for field, value in fields.items():
+                heading = {'topic':'主题', 'scope':'范围', 'purpose':'目的'}[field]
+                out.append('<dt>' + heading + '</dt><dd>' + esc(value['text']) + '</dd>')
+                signature = tuple(tuple(value[name]) for name in ('source_refs', 'inference', 'unknowns'))
+                evidence.setdefault(signature, []).append(heading)
+            out.append('</dl><details><summary>核对说明的来源和待确认项</summary>')
+            for (source_refs, inference, unknowns), headings in evidence.items():
                 refs = []
-                for ref in value['source_refs']:
-                    base, sep, pointer = ref.partition('#')
+                for ref in source_refs:
+                    base = ref.partition('#')[0]
                     href = (links or {}).get(base)
                     refs.append('<a href="' + esc(href) + '">' + esc(ref) + '</a>' if href else esc(ref))
-                out.append('<tr><th>' + {'topic':'主题', 'scope':'范围', 'purpose':'目的'}[field] + '</th><td>' + esc(text(node.get(field, '源字段未提供'))) + '</td><td>' + esc(value['text']) + '</td><td>' + '；'.join(refs) + '<br>' + esc(text({'推断':value['inference'], '未知及确认动作':value['unknowns']})) + '</td></tr>')
-            out.append('</table></details>')
+                lines = [*refs, *(esc(item) for item in inference), *(esc(item) for item in unknowns)]
+                out.append('<p>' + '、'.join(headings) + ' · ' + '；'.join(lines) + '</p>')
+            out.append('</details></details>')
     return ''.join(out) + '</section>'

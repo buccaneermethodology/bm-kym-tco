@@ -320,6 +320,10 @@ No scheduled automation is included in v1. Automation may rerun `tco verify`, `t
 使用当前版本配套的build-tco-coverage，按其[E／C／Q合同](.codex/skills/build-tco-coverage/references/ecq-assessment.md)准备候选输入，再见[reader工作流](.codex/skills/build-tco-coverage/references/reader-workflow.md)。这些是只读候选投影，不自动执行建议或创建业务批准。
 
 
+## v0.4.11: Requirements, evidence, and pinned KYM handoffs
+
+KYM distinguishes unique requirements from their memberships across targets. TCO presents evidence, gaps, and acceptance criteria for each capability. Use `tco package-candidate --source-kym-sha256` to pin the bytes of a stored KYM revision during a TCO update. Offline evidence pages provide line links, return navigation, and the raw downloads.
+
 ## v0.4.10：修订结论与逐条件证据阅读
 
 本版把结论适用范围、当前/历史/争议、TP要求与能力的直接责任/必要支撑，连接到局部规则、条件、场景和观察。使用显式可选`--analysis-index`接入正常lint/package/完整reader；不带该参数时保持旧合同，不自动扫描旁路。

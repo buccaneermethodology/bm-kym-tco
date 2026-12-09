@@ -12,6 +12,8 @@
   section{padding:.65rem}
   section,details,article,figure,.table-scroll,.svg-scroll{min-width:0;max-width:100%}
   details{padding:.25rem .35rem}
+  label{max-width:100%;margin-right:0}
+  label input,label select{min-width:0;max-width:100%}
   summary{padding:.45rem .2rem;overflow-wrap:anywhere}
   h1,h2,h3,h4,a,code,pre{overflow-wrap:anywhere}
   figure{margin:.65rem 0}
@@ -25,3 +27,11 @@ table{display:block;min-width:0;max-width:100%;overflow-x:auto}
 th,td{min-width:8rem}
 .table-scroll{min-width:0;max-width:100%}
 .table-scroll table{display:table;min-width:730px}
+
+.reader-nav { display:flex; flex-wrap:wrap; gap:.35rem 1rem; margin:0 0 1.2rem; padding:.7rem 0; }
+.reader-nav a { display:inline-block; padding:.2rem 0; }
+.panorama-requirement { scroll-margin-top:.8rem; }
+#relationship-check th a { color:white; }
+#relationship-check tbody th { min-width:14rem; }
+#relationship-check td { min-width:5rem; }
+.table-scroll:focus-visible { outline:2px solid #215887; }

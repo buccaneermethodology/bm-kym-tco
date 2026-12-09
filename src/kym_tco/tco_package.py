@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -268,6 +269,8 @@ def build_tco_candidate_package(
     node_ids: list[str] | None = None,
     execution_result_paths: list[Path] | None = None,
     package_dir: Path | None = None,
+    *,
+    source_kym_sha256: str | None = None,
 ) -> dict[str, Any]:
     workspace = workspace.resolve()
     root = project_root(workspace, product_id)
@@ -282,6 +285,8 @@ def build_tco_candidate_package(
         argv.extend(["--execution-result", _evidence_path(path, workspace)])
     if package_dir is not None:
         argv.extend(["--package-dir", package_dir.as_posix()])
+    if source_kym_sha256 is not None:
+        argv.extend(["--source-kym-sha256", source_kym_sha256])
     seed = f"{model_path}|{coverage_path}".encode()
     fallback_id = "tco-package-" + hashlib.sha256(seed).hexdigest()[:12]
     try:
@@ -304,19 +309,41 @@ def build_tco_candidate_package(
         for document in (model, coverage, *[load_json(path) for path in execution_paths]):
             paths.update(_discover_bound_paths(document, workspace, root))
         source_revision = model.get("source_kym_revision")
+        source_kym_ref = None
         if isinstance(source_revision, str):
-            source_kym = _assert_read_allowed(root / "kym/revisions" / f"kym-{source_revision}.json", workspace, "source KYM revision")
+            source_kym_ref = root / "kym/revisions" / f"kym-{source_revision}.json"
+            source_kym = _assert_read_allowed(source_kym_ref, workspace, "source KYM revision")
             if source_kym.is_file():
-                paths.add(source_kym)
+                paths.add(source_kym_ref if source_kym_sha256 is not None else source_kym)
     except ProtectedReadError as exc:
         return _failure(workspace, target, package_id, product_id, "policy_blocked", "PACKAGE_PROTECTED_READ_FORBIDDEN", _axes("blocked", "not_generated", "not_run", "not_run"), argv, str(exc))
+    snapshot = None
     try:
         if model.get("schema") != "kym_tco.tco_model.v4" or coverage.get("schema") != "kym_tco.tco_coverage_model.v3":
             raise ContractError("package-candidate 只接受 TCO model v4 + Coverage v3")
-        validate_candidate_tco_model(workspace, product_id, model_path)
+        if source_kym_sha256 is not None:
+            hex_digest = source_kym_sha256.removeprefix("sha256:")
+            if not re.fullmatch(r"[0-9a-fA-F]{64}", hex_digest):
+                raise ContractError("--source-kym-sha256 必须是 64 位 SHA-256 十六进制摘要")
+            if source_kym_ref is None or source_kym_ref not in paths:
+                raise ContractError(f"找不到待核对的 KYM revision: {source_revision}")
+            snapshot = _snapshot(paths, workspace)
+            revision_ref = source_kym_ref.relative_to(workspace).as_posix()
+            actual_digest = next(row["digest"] for row in snapshot["files"] if row["path"] == revision_ref)
+            expected_digest = f"sha256:{hex_digest.lower()}"
+            if actual_digest != expected_digest:
+                raise ContractError(
+                    f"KYM revision {source_revision} 原字节摘要不匹配: "
+                    f"expected={expected_digest}, actual={actual_digest}"
+                )
+        validated_model = validate_candidate_tco_model(workspace, product_id, model_path)
+        if snapshot is not None and validated_model["source_kym_revision"] != source_revision:
+            raise ContractError("已核对的 KYM revision 与验证时的模型来源不一致")
         validate_candidate_coverage_model(workspace, product_id, model_path, coverage_path)
         for path in execution_paths:
             validate_tco_execution_result(workspace, product_id, model_path, path)
+        if snapshot is not None:
+            _assert_snapshot(snapshot, workspace)
     except (ContractError, OSError, ValueError) as exc:
         return _failure(workspace, target, package_id, product_id, "candidate_schema_invalid", "PACKAGE_CANDIDATE_SCHEMA_INVALID", _axes("failed", "invalid_candidate", "not_run", "not_run"), argv, str(exc))
     reader_language_audit = audit_reader_language(model)
@@ -333,7 +360,8 @@ def build_tco_candidate_package(
             f"reader-language audit 未通过: {reader_language_audit['error_count']} findings",
             {"reader-language-audit.json": reader_language_audit},
         )
-    snapshot = _snapshot(paths, workspace)
+    if snapshot is None:
+        snapshot = _snapshot(paths, workspace)
 
     if coverage["coverage_mode"] == "not_evaluated":
         verification: dict[str, Any] = {}

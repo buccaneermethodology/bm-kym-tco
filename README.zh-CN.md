@@ -335,6 +335,10 @@ v1 不包含定时自动化。自动化可重新运行 `tco verify`、`tco rende
 使用当前版本配套的build-tco-coverage，按其[E／C／Q合同](.codex/skills/build-tco-coverage/references/ecq-assessment.md)准备候选输入，再见[reader工作流](.codex/skills/build-tco-coverage/references/reader-workflow.md)。这些是只读候选投影，不自动执行建议或创建业务批准。
 
 
+## v0.4.11：责任、证据与固定版本交接
+
+KYM 全景分别显示唯一要求和目标内归属。TCO 读面逐能力呈现证据、缺口和通过判据。已有封存 KYM 可以用 `tco package-candidate --source-kym-sha256` 固定原字节后更新 TCO。中文证据页支持行号定位、返回与原始文件下载。
+
 ## v0.4.10：修订结论与逐条件证据阅读
 
 本版把结论适用范围、当前/历史/争议、TP要求与能力的直接责任/必要支撑，连接到局部规则、条件、场景和观察。使用显式可选`--analysis-index`接入正常lint/package/完整reader；不带该参数时保持旧合同，不自动扫描旁路。

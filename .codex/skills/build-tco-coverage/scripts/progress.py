@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import sys
 import tempfile
@@ -278,15 +279,56 @@ def validate(workspace, path, explicit_base=None, chain=None):
 def compact(value):
     if value == 'not_evaluated':
         return 'N/A（未评估）'
-    return json.dumps(value, ensure_ascii=False, sort_keys=True) if isinstance(value, (dict, list)) else str(value)
+    if value is None:
+        return '未知'
+    if isinstance(value, dict):
+        return '见原报告'
+    if isinstance(value, list):
+        return '、'.join(compact(item) for item in value)
+    return str(value)
 
 
-def rendering(result, workspace, output):
+def reported_gaps(profile, goal):
+    labels = {'missing_coverage_requirement_ids': '缺覆盖条件', 'coverage_requirement_gaps': '覆盖条件缺口',
+              'breadth_gaps': '适用范围缺口', 'lifecycle_gaps': '成熟度缺口', 'validation_gaps': '验证缺口'}
+    for req in goal.get('requirements', []):
+        if req.get('met') is not False and req.get('status') != 'Gap':
+            continue
+        details = [item for item in req.get('missing_items') or [] if isinstance(item, str)]
+        for field, label in labels.items():
+            values = req.get(field)
+            if values:
+                details.append(label + ' ' + str(len(values)))
+        yield (profile.get('label', profile['id']), goal.get('id', 'legacy'), req.get('label') or req['id'],
+               '；'.join(details) or '原报告标记有缺口，细项见原报告')
+
+
+def rendering(result, workspace):
     doc = result['doc']
     esc = lambda x: html.escape(str(x), quote=True)
+    source_tools = runpy.run_path(str(Path(__file__).resolve().with_name('reader_full.py')))
+    copies = {}
+    source_links = {}
     def link(ref, mode='html'):
-        target = reference(workspace, ref)
-        url = quote(os.path.relpath(target, output).replace(os.sep, '/'), safe='/')
+        name = ref['path']
+        key = name, ref['sha256']
+        if key not in source_links:
+            payload = local_path(workspace, name).read_bytes()
+            need(digest(payload) == ref['sha256'], '字节摘要已漂移: ' + name)
+            copy_dir = digest(canonical(key))
+            filename = Path(name).name
+            if Path(filename).suffix.lower() in {'.html', '.htm', '.svg', '.js', '.xml', '.xhtml'}:
+                filename += '.txt'
+            raw = 'sources/' + copy_dir + '/' + filename
+            copies[raw] = payload
+            content = source_tools['source_text'](payload, name)
+            if content is None:
+                source_links[key] = quote(raw, safe='/')
+            else:
+                wrapper = 'readable/' + copy_dir + '.html'
+                copies[wrapper] = source_tools['source_page'](name, content, '../' + quote(raw, safe='/'), payload, '../progress.html').encode('utf-8-sig')
+                source_links[key] = wrapper
+        url = source_links[key]
         return '<a href="' + esc(url) + '">' + esc(ref['path']) + '</a>' if mode == 'html' else '[' + md(ref['path']) + '](' + url + ')'
     def md(value):
         return re.sub(r'([\\`*_\[\]])', r'\\\1', html.escape(compact(value), quote=False)).replace('|', '\\|').replace('\n', '<br>')
@@ -302,16 +344,16 @@ def rendering(result, workspace, output):
     legend = '状态图例：unknown 未观察历史；not_started 有证据表明未开始；in_progress 正在推进；partial 局部完成；blocked 存在阻塞；completed 仅此推进项达到验收描述。'
     markdown += [legend, '整体结果图例：Met 原 CLI 目标满足；Gap 原 CLI 仍有缺口；N/A 未评估；unknown 未绑定报告。', '']
     sections.append('<p>' + esc(legend) + '</p><p>整体结果：Met 原 CLI 目标满足；Gap 仍有缺口；N/A 未评估；unknown 未绑定报告。</p>')
+    sources = []
     for side in ('before', 'after'):
         data = result[side]
         binding = doc[side]
         label = '之前' if side == 'before' else '之后'
         markdown += ['## ' + label + '能力与整体结果', '', 'M1 分母：' + str(len(data['m1_ids'])) + '；Profile 分母：' + str(len(data['profiles'])), '']
         parts = ['<h2>' + label + '能力与整体结果</h2><p>M1 分母：' + str(len(data['m1_ids'])) + '；Profile 分母：' + str(len(data['profiles'])) + '</p>']
-        for key in ('model', 'coverage', 'report'):
+        for key, title in [('model', 'TCO 模型'), ('coverage', 'Coverage 提案'), ('report', 'CLI 原报告')]:
             if binding[key] is not None:
-                markdown.append(key + '：' + link(binding[key], 'md') + ' SHA256 ' + binding[key]['sha256'])
-                parts.append('<p>' + key + '：' + link(binding[key]) + ' SHA256 ' + esc(binding[key]['sha256']) + '</p>')
+                sources.append((label + ' · ' + title, binding[key]))
         report = data['report']
         if report is None:
             markdown += ['', '整体 Coverage：unknown（未知；未绑定原 CLI 报告）', '']
@@ -336,29 +378,22 @@ def rendering(result, workspace, output):
                          row.get('effective_state', row.get('coverage_state', 'unknown')),
                          row.get('claim_state', 'unknown')))
         parts.append('<h3>M1 原始能力轴</h3>' + table(['M1', 'lifecycle', 'validation', 'direct', 'effective', 'claim'], axes))
-        requirement_rows = []
-        if report:
-            for profile in report['target_profiles']:
-                for goal in profile.get('coverage_goals', [profile]):
-                    for req in goal.get('requirements', []):
-                        required = {k: v for k, v in req.items() if k.startswith(('minimum_', 'required_')) or k == 'target_coverage_state'}
-                        observed = {k: v for k, v in req.items() if k.startswith(('current_', 'effective_', 'claim_')) or k in ('status', 'met')}
-                        gaps = {k: v for k, v in req.items() if 'gap' in k or k.startswith('missing_')}
-                        requirement_rows.append((profile['id'], goal.get('id', 'legacy'), req['id'], required or 'unknown', observed or 'unknown', gaps or '未提供缺口字段'))
-        if requirement_rows:
-            parts.append('<h3>原要求阈值、观察与缺口</h3>' + table(['Profile', '目标轴', '要求', 'required 原值', 'effective/观察原值', '缺口原值'], requirement_rows))
-        if report:
-            parts.append('<details><summary>展开绑定的原 CLI 报告字段</summary><pre>' + esc(json.dumps(report, ensure_ascii=False, indent=2)) + '</pre></details>')
+        if report and report['coverage_mode'] != 'not_evaluated':
+            gaps = [gap for profile in report['target_profiles'] for goal in profile.get('coverage_goals', [profile])
+                    for gap in reported_gaps(profile, goal)]
+            if gaps:
+                markdown += ['', '### 原报告中的目标缺口']
+                parts.append('<h3>原报告中的目标缺口</h3>' + table(['目标', '目标轴', '要求', '缺口'], gaps))
         sections.append(''.join(parts))
     if result['historical_m1_ids'] or result['baseline_chain']:
         historical = ', '.join(result['historical_m1_ids']) or '无当前集合之外的引用'
         notice = '历史能力：' + historical + '；仅随原对象保留，不计当前能力分母，不提升 Coverage。'
         markdown += ['## 历史能力与基线来源', '', notice, '']
-        sources = []
+        history_links = []
         for source in result['baseline_chain']:
             markdown.append('- ' + md(source['snapshot_id']) + '：' + link(source, 'md') + ' SHA256 ' + source['sha256'])
-            sources.append('<li>' + esc(source['snapshot_id']) + '：' + link(source) + ' SHA256 ' + esc(source['sha256']) + '</li>')
-        sections.append('<h2>历史能力与基线来源</h2><p>' + esc(notice) + '</p><ul>' + ''.join(sources) + '</ul>')
+            history_links.append('<li>' + esc(source['snapshot_id']) + '：' + link(source) + ' SHA256 ' + esc(source['sha256']) + '</li>')
+        sections.append('<h2>历史能力与基线来源</h2><p>' + esc(notice) + '</p><ul>' + ''.join(history_links) + '</ul>')
     markdown += ['## 推进项、阻塞与下一步', '', '| ID | 标题 | M1 | 验收 | 状态 | owner | 下一步 |', '|---|---|---|---|---|---|---|']
     cards = []
     history_markdown = []
@@ -405,6 +440,13 @@ def rendering(result, workspace, output):
         markdown += ['无模型或目标合同变化。']
         change_html.append('<p>无模型或目标合同变化。</p>')
     sections.append('<h2>模型与目标变更处置</h2>' + ''.join(change_html))
+    markdown += ['', '## 技术原件', '']
+    sources.append(('本次进展快照', result['source']))
+    original_links = []
+    for label, ref in sources:
+        markdown.append('- ' + md(label) + ' · ' + link(ref, 'md') + ' · SHA256 ' + ref['sha256'])
+        original_links.append('<li>' + esc(label) + ' · ' + link(ref) + ' · SHA256 ' + esc(ref['sha256']) + '</li>')
+    sections.append('<h2>技术原件</h2><ul>' + ''.join(original_links) + '</ul>')
     sections.insert(0, '<p>筛选说明：推进项按全部历史事件匹配任务和阶段；本次贡献仅显示新增事件。任务与阶段组合须命中同一事件，历史命中不计为本次新增贡献。</p>')
     filters = []
     all_tasks = sorted(set(doc['tasks']) | {e['task_id'] for item in doc['items'] for e in item['events']})
@@ -423,7 +465,7 @@ document.getElementById('visible-item-count').textContent=String(Array.from(docu
 }document.querySelectorAll('select').forEach(el=>el.addEventListener('change',applyFilters));applyFilters();'''
 
     page = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TCO 任务贡献与阶段进展</title><style>body{max-width:1100px;margin:2rem auto;padding:0 1rem;font-family:system-ui;line-height:1.6;color:#17324a;background:#f5f8fb}article{border:1px solid #afc2d1;padding:1rem;margin:1rem 0;background:white;border-radius:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#e7eef5;padding:1rem}a{overflow-wrap:anywhere}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;vertical-align:top;border:1px solid #afc2d1;padding:.5rem;overflow-wrap:anywhere}th{background:#dce9f2}details{margin:1rem 0}nav{position:sticky;top:0;background:#dce9f2;padding:1rem;display:flex;gap:1rem;flex-wrap:wrap}[hidden]{display:none!important}</style></head><body><h1>TCO 任务贡献与阶段进展</h1><nav>' + ''.join(filters) + '</nav>' + ''.join(sections) + '<script>' + javascript + '</script></body></html>'
-    return '\n'.join(markdown).encode('utf-8'), page.encode('utf-8')
+    return {'progress.md': '\n'.join(markdown).encode('utf-8'), 'progress.html': page.encode('utf-8-sig'), **copies}
 
 
 def main(argv=None):
@@ -458,11 +500,13 @@ def main(argv=None):
             output = (output_arg if output_arg.is_absolute() else workspace / output_arg).absolute()
             need(not output.exists() and not output.is_symlink(), '拒绝覆盖既有输出目录')
             need(output.parent.is_dir(), '输出父目录不存在')
-            markdown, page = rendering(result, workspace, output)
-            audit['outputs'] = {'progress.md': digest(markdown), 'progress.html': digest(page)}
+            copies = rendering(result, workspace)
+            audit['outputs'] = {path: digest(payload) for path, payload in copies.items()}
             temporary = Path(tempfile.mkdtemp(prefix='.tco-progress-', dir=str(output.parent)))
-            (temporary / 'progress.md').write_bytes(markdown)
-            (temporary / 'progress.html').write_bytes(page)
+            for path, payload in copies.items():
+                target = temporary / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(payload)
             (temporary / 'audit.json').write_bytes(json.dumps(audit, ensure_ascii=False, indent=2).encode('utf-8') + b'\n')
             # mkdir gives no-overwrite publication, including an existing empty directory.
             output.mkdir()

@@ -14,7 +14,7 @@ reader-detail是候选的阅读解释，原KYM/TCO/Coverage及ECQ来源仍为真
 
 ## 树形、表格与传统流程图
 
-主入口按TP→Mc→M逐层树形展开，显示共享能力与未分配能力。TSP、IPO和步骤用中文字段表；E/C/Q先给量化和文字摘要，随后列真实Session努力、当前质量/缺口和最小下一步。不要把字典、数组或JSON代码块塞进任何主阅读折叠区。
+主入口按 TP→Mc→M 逐层导航。不同目标指向同一个 M 详情，M 可回到各所属目标，未归入目标的 M 仍可独立查看。TSP、IPO 和步骤用中文字段表；原字段从技术文件回读。E/C/Q 先给量化和文字摘要，随后列真实 Session 努力、当前质量、缺口和最小下一步。机器字典、数组和完整报告在技术阅读入口。
 
 流程图从同一process/transitions生成离线SVG：开始/真实结束用椭圆，处理用矩形，真实判断用菱形，箭头标条件。所有步骤、分支、回路和业务边守恒，多个真实终点都显示；持续流程不虚构终点。图节点和详细步骤双向跳转，Markdown引用同源本地SVG，不只交Mermaid代码。大图可滚动而不裁掉步骤或边；共享M各view的锚点唯一。
 
@@ -26,9 +26,9 @@ reader-detail是候选的阅读解释，原KYM/TCO/Coverage及ECQ来源仍为真
 
 bindings绑定实际KYM及可选TCO/Coverage相对路径和原字节sha256。来源变化须重新解释、审计并绑定，不能只改摘要沿用旧结论。intake保留真实guided/direct方式、目的/读者、回答或假设和建议Profile。projections保留源支持Business Rules语义组至共享M的direct/split/merge关系与业务理由，不按Session机械建M。
 
-逐行为判断保留behavior、evidence_summary、evidence_refs、applicability、next_action和acceptance：说明应证明什么、已有证据实际说明什么、还需最小动作和通过条件。共同证据/边界只显示一次，每行独有支持点仍保留。requirement_ids只引用本M真实要求，不能统一套“输入/输出合同”取代独立业务行为。gap_kind只是主要下一步，其他限制仍在证据/适用性中说明；先核旧证据，再判断是否重跑或补最小反例。
+逐行为判断用 `behavior` 写清入口与条件，`evidence_summary` 写明具体输出、拒绝或副作用和它支持什么，`evidence_refs` 回到原件，`applicability` 交代输入版本、环境和责任归属。`next_action` 与 `acceptance` 分别写最小动作和可观察判据。`requirement_ids` 只引用本 M 的实际要求。同入口不同条件、不同入口对同一条件的相反结果，分别写行并保留共同的真实要求 ID。相同结果确实对应多个条件时，一行可列多个要求 ID。共同证据和边界集中显示，每行保留独有的观察及其适用性。`gap_kind` 表达优先补的缺口，实际影响写在适用性或行动中。
 
-无合法TP时交付KYM-only完整阅读和proposed建议，不伪造Profile或空数组TCO v4来凑包。KYM-only省略model/coverage，不能由KYM创造Coverage。Coverage缺失或not_evaluated时允许空requirement映射但解释原因、最小动作和判据，显示未评估而非0/N或缺实现。已评估时全部mandatory要求必须映射。
+无合法 TP 时交付 KYM-only 完整阅读和 proposed 建议，省略 model/coverage。正式 TCO 出稿要对账每个 mandatory 要求及其独立行为，Coverage 缺失或 `not_evaluated` 时仍保留实际要求 ID、具体未知及动作，显示未评估。源模型没有这类要求 ID 或仅重读旧稿时，保留空映射兼容，说明缺失范围。历史结论先对照实际能力、输入版本、环境及见证字节，再判断能否用于当前候选。核对 E/C/Q 时，只有条件及职责的适用性都成立，且版本变化有完整闭包证据，才可复用旧结果。
 
 ## 执行与完整性检查
 
@@ -48,7 +48,7 @@ python3 <skill-dir>/scripts/reader.py render --workspace <workspace> --kym <kym.
 
 ## 来源与E/C/Q
 
-UTF-8来源链接进入明确编码、内容转义的安全HTML阅读页，原字节与摘要不改；二进制保留原访问。路径相对可搬移，检查中文空格路径、筛选、树形展开、图文跳转及来源链接；未实际观察的浏览器能力如实记未观察。
+`evidence_refs` 使用工作区相对路径，UTF-8 文本可加 `#L` 和具体行号，例如 `证据/封包记录 原件.json#L17`。阅读入口与文本子页用带 BOM 的 UTF-8 HTML，页面转义原文并提供行号、返回和原字节下载。原文件及摘要保全，二进制保留原访问。路径相对可搬移，检查中文空格路径、筛选后的深链、树形展开、图文跳转及来源链接。正式浏览器验收须记录实际点击到行及返回；浏览器不可用时保留原因和可执行的静态核对。
 
 E/C/Q数据按build-tco-coverage的ecq-assessment.md整理。E仅真实有证据的Session努力；C主口径是功能实现覆盖估计，Q另报当前质量与资料边界。未整理/未接入不变零；需求本身不证明实现。每次Session更新保留旧快照和原始分母；前后逐要求/条件/归属仍由引擎计算并完整存独立数据，不搬回主阅读技术对照。多M共享候选下一步只维护一份，计划不计E，不自动执行。
 

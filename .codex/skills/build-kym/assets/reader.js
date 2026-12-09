@@ -28,7 +28,7 @@
   document.querySelectorAll("a.capability-link, a.analysis-capability-link").forEach(function (link) {
     if (!link.hash || typeof link.addEventListener !== "function") return;
     link.addEventListener("click", function () {
-      const origin = link.closest("[data-target-profile], .profile");
+      const origin = link.closest("[data-target-profile], .profile, .responsibility-matrix, section[id]");
       const destination = document.getElementById(link.hash.slice(1));
       const card = destination && destination.closest(".capability");
       const back = card && card.querySelector(".return-target");
@@ -58,6 +58,7 @@
       if (tp.value && !JSON.parse(capability.dataset.tps).includes(tp.value)) tp.value = "";
       filter();
     }
+    if (target.matches?.(".panorama-requirement")) target.querySelector("details").open = true;
     let node = target;
     while (node) {
       if (node.tagName === "DETAILS") { node.open = true; node.hidden = false; }
@@ -65,6 +66,10 @@
     }
     target.scrollIntoView({block: "center"});
   }
+  window.addEventListener("click", function (event) {
+    const link = event.target.closest("a[href^=\"#\"]");
+    if (link && link.hash === location.hash) revealHash();
+  });
   window.addEventListener("hashchange", revealHash);
   filter();
   revealHash();

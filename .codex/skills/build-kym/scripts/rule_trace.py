@@ -1369,7 +1369,8 @@ def _render_projection(projection, *, markdown, source_links, view='full', capab
                 text('本能力尚无已归类的本地规则；规则库存待核，不推导已实现或验证通过。')
             for legacy in doc['unmapped_legacy']:
                 if legacy.get('capability_ref') == capability_ref:
-                    text(legacy['message'] + '：' + str(legacy.get('id', '')))
+                    text('历史记录 ' + str(legacy.get('id', '')) + '按原报告主题归档。'
+                         '请核对报告实际检查的行为，再判断它能证明哪条现行规则。')
             if cap['local_rules']:
                 headers = ['本能力业务规则', '实现依据', '验证与范围', '剩余工作']
                 if markdown:
@@ -1470,7 +1471,8 @@ def _render_projection(projection, *, markdown, source_links, view='full', capab
             observation_facts(observation, canonical=True)
         end()
     for legacy in doc['unmapped_legacy'] if view == 'full' else []:
-        text(legacy['message'] + '：' + str(legacy.get('id', '')))
+        text('历史记录 ' + str(legacy.get('id', '')) + '按原报告主题归档。'
+                         '请核对报告实际检查的行为，再判断它能证明哪条现行规则。')
     return '\n'.join(out)
 
 

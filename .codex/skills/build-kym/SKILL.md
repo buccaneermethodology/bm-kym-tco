@@ -1,21 +1,21 @@
 ---
 name: build-kym
-description: Build or revise source-traceable fixed-template KYM JSON and reader Markdown from sources. Use for drafts, revisions, actor classification, inference, conflicts, and candidate Target Profiles; not for TCO coverage, implementation evidence, or accepted state.
+description: Build or revise source-traceable KYM JSON and product panorama HTML/Markdown from interviews, meetings, product or process documents, and optionally code. Use for drafts, revisions, actor classification, inference, conflicts, and candidate Target Profiles; not for TCO coverage, implementation evidence, or accepted state.
 ---
 
 # Build KYM
 
-Create source-traceable KYM. JSON is truth; CLI validates/stores, not semantics.
+先读[引导与用途](references/guided-generation.md)，复用上下文并询问关键未知。用户可选直接一稿。
 
-先读 [引导与用途](references/guided-generation.md)：复用上下文，询问关键未知；用户可选择直接一稿。每次生成按 [固定reader与逐行为质量](references/reader-workflow.md) 交付Markdown/HTML，用户示例见 [prompts](references/prompt-examples.md)。
+## 默认产品全景与完整阅读
 
-## 默认完整阅读
+正式生成或更新默认交付[产品全景](references/reader-workflow.md#默认产品全景)。访谈、会议、流程和产品文档可直接作为来源。先读目标→要求→责任能力，再通过业务规则进入能力组与唯一 M 详情。起草前做[逐要求与责任检查](references/kym-reader-quality.md#逐要求与责任检查)，用本产品的场景贯穿全景，把具名未知留在实际影响的要求或能力中。
 
 每次正式生成/更新按[阅读合同](references/reader-workflow.md)盘点全部实际TSP与步骤，细述对象、边界、目的及逐步输入/动作/结果，用树表和传统SVG交付。短prompt同样完整。正式reader声明`full_detail.v1`并在validate/render传`--require-full`；具体未知单列，旧稿标legacy。HTML必须逐级展示原始KYM每个节点（含空分支）；Business Rules内按TP→Mc→M组织导航，多个TP指向同一份M说明、流程与证据，原规则分组仍可展开。流程采用短纵主线、旁列分支、外缘回路；按阅读合同的可执行验收逐项核对。
 
 ## Preconditions
 
-1. Run `kym --help`. If missing, fill placeholders in `references/doctor-cli-missing-report.json` and print the complete JSON to stdout only; this is environment diagnosis. Otherwise run `kym --workspace <workspace> doctor --product-id <product-id> --skill-dir <this-skill-dir> --expected-cli-version 0.4.10 [--output <report.json>]`. `ready` is not semantics or approval.
+1. Run `kym --help`. If missing, fill placeholders in `references/doctor-cli-missing-report.json` and print the complete JSON to stdout only; this is environment diagnosis. Otherwise run `kym --workspace <workspace> doctor --product-id <product-id> --skill-dir <this-skill-dir> --expected-cli-version 0.4.11 [--output <report.json>]`. `ready` is not semantics or approval.
 2. Choose a stable lowercase `product-id` and workspace.
 3. Read [references/kym-contract.md](references/kym-contract.md) completely before drafting or validating JSON.
 4. Read [references/kym-analysis-guide.md](references/kym-analysis-guide.md) completely for multi-actor, ambiguous, conflicting, inferred, or long-source analysis.
@@ -50,7 +50,7 @@ When maintainers use this Skill in the tool's own source repository, retain its 
 14. 用户明确持久产品/用户TP后，须按已要求全读的[Target机器登记完整要求](references/kym-contract.md#target机器登记的完整执行要求)在新候选JSON登记并逐字段读回；上下文同意须真实独立来源审查和宿主显式采纳，不能靠自由文本正则或自写reviewed=true授权。登记仍是candidate。
 15. 在 `coverage_mode=repo` 且配置 `evidence_roots` 时，于首个 candidate 前运行 `kym ingest-repo --product-id <id> --path <configured-relative-path>`；repo facts 必须保持 `externally_enriched` provenance、不得覆盖用户声明，冲突保持 disputed/unresolved。未配置 roots 才可明确退回 source-only。
 16. Run the reader-quality pass in `references/kym-reader-quality.md`. Separate source-file snapshot/status, verified fact, proposal, Target, effect status and final verdict. JSON keeps statement refs; reader omits them. Inventory covers manifest/source/snapshot/content identities; content digest excludes `ingested_at` and matches closure/package. v2 shows Git/dirty/kind; v1 says not applicable. Drift blocks.
-17. For populated Product branches,补充白话解释和必要的实例化 G-W-T；actor 与 implementation roles 分开。Specialized Golden fixtures are evaluation-only and must never become generic generation instructions.
+17. 按读者工作任务补充产品全景、白话解释与适用的实例化 G-W-T。盘点全部 TP 要求，检查每项是否有具名直接责任、必要支撑或实际缺口。分组、显示编号和标题只用于阅读，保留精确来源与稳定身份。示例只用于检验，不作为领域模板。
 18. Run placement checks, then package once; revisions add `--base`:
 
    ```bash
@@ -61,7 +61,7 @@ When maintainers use this Skill in the tool's own source repository, retain its 
 19. Use manual commands or `scripts/audit_candidate.py` only for diagnosis; same-engine calls are not independent evidence.
 20. JSON is provenance truth. reader-facing Markdown contains no machine HTML comments and comes only from renderer/package. Require byte-identical rerender, bare `#`, ASCII/two-space lists, no NBSP/Tab/bold heading/trailing spaces; preserve empty nodes/inventory.
 21. 从实际package artifact-index定位已写入的KYM revision，读回`target_profiles`并核数量、ID、label、objective、requirement_refs及来源绑定；交付JSON路径、digest和下游候选边界。预期非空却读回零、漏TP或只在reader出现时不得宣布TP登记完成。门禁失败保留完整draft/来源/错误，不能清空合法TP来凑包。Present revision, delta, conflicts, bounds and findings.
-22. The terminal state is a validated candidate package plus rendered reader Markdown, artifact index, manifest, and checksum; blocked/failed reports are honest terminals, not candidate readiness.
+22. The terminal state is a validated candidate package plus rendered reader Markdown, artifact index, manifest, and checksum. 封包后按[完整阅读入口](references/reader-workflow.md#执行与完整性检查)运行配套 reader；以全景 HTML 为主入口，原包技术 Markdown 供回查。
 23. For KYM-to-TCO Automation, hand off only candidate revision/profile paths and source boundaries to `$build-tco-coverage`.
 
 ## Hard Boundaries

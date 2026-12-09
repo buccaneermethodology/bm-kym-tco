@@ -6,7 +6,6 @@ import base64
 import hashlib
 import html
 import json
-import mimetypes
 from pathlib import Path, PurePosixPath
 import re
 import sys
@@ -358,9 +357,19 @@ def audit(workspace, paths, data):
                     finding('UNSUPPORTED_NO_GAP', '缺少本行为的 Coverage/证据绑定，不能显示为已证明', key)
             for ref in row['evidence_refs']:
                 try:
-                    target = local_path(workspace, ref, must_exist=False)
+                    base, separator, fragment = ref.partition('#')
+                    if separator and not re.fullmatch(r'L[1-9][0-9]{0,8}', fragment):
+                        raise ValueError('证据锚点必须是 #L 加正整数行号：' + ref)
+                    target = local_path(workspace, base, must_exist=False)
                     if target.is_file():
-                        evidence_paths[ref] = target
+                        evidence_paths[base] = target
+                        if separator:
+                            text = _FULL.source_text(target.read_bytes(), base)
+                            if text is None or int(fragment[1:]) > len(_FULL.source_lines(text)):
+                                raise ValueError('证据行未找到或无法按 UTF-8 读取：' + ref)
+                            evidence_paths[ref] = target
+                    elif separator:
+                        raise ValueError('带行号的证据文件不存在：' + ref)
                     else:
                         finding('UNRESOLVED_EVIDENCE', '证据未解析为本地文件，仅保留文本：' + ref, key, 'warning')
                 except ValueError as exc:
@@ -374,8 +383,11 @@ def audit(workspace, paths, data):
             finding('EMPTY_ASSESSMENT', '未提供逐行为判断，保持未评估', key)
         if not cap['inputs'] or not cap['outputs']:
             finding('INCOMPLETE_IPO', '输入或输出未明确', key)
-        if 'coverage' in data and data['coverage'].get('coverage_mode') != 'not_evaluated' and mandatory - mapped:
-            finding('UNMAPPED_MANDATORY', 'mandatory requirement 未映射：' + ', '.join(sorted(mandatory - mapped)), key)
+        missing_mandatory = mandatory - mapped
+        full_detail = detail.get('reading_profile') == _FULL.PROFILE
+        coverage_evaluated = 'coverage' in data and data['coverage'].get('coverage_mode') != 'not_evaluated'
+        if missing_mandatory and (full_detail or coverage_evaluated):
+            finding('UNMAPPED_MANDATORY', 'mandatory requirement 未映射：' + ', '.join(sorted(missing_mandatory)), key)
     if detail['intake']['status'] != 'answered':
         finding('INTAKE_PENDING', '目的和范围含假设或待确认，阅读结果不等于人类回答', severity='warning')
     result = findings, nodes, capabilities, evidence_paths, records, tree, statements
@@ -424,12 +436,16 @@ def reader_structure(data, nodes, caps):
             return bool(refs & set(node.get('statement_refs', []))) or any(matches(c) for c in node.get('children', []))
         return sorted(k for k, n in caps.items() if matches(n))
     membership = {p['id']: members(p) for p in profiles}
+    targets = {key: [] for key in caps}
+    for profile_id, members in membership.items():
+        for key in members:
+            targets[key].append(profile_id)
     def group_for(key):
         if not model:
             return 'Business Rules（业务规则）'
         groups = [n['title'] + ' (' + n['id'] + ')' for n in nodes.values() if n.get('node_kind') == 'mc' and key in n.get('children', [])]
         return ' / '.join(groups) if groups else '未分组 M'
-    return profiles, membership, group_for
+    return profiles, membership, group_for, targets
 
 
 def md_text(value):
@@ -469,11 +485,11 @@ def coverage_note(data, records, key):
             return '原 Coverage 文件没有本 M 的记录；E/C/Q 另按其绑定资料呈现，不替原文件补造记录。'
         return ''
     if coverage is None:
-        return '本次未提供 Coverage 文件，尚不能判断本 M 已实现、运行或验证到哪一步。'
+        return '本次未提供 Coverage 文件。逐行为观察按入口与输入范围查阅。'
     if coverage.get('coverage_mode') == 'not_evaluated':
-        return '本次 Coverage 文件明确标记为 not_evaluated（未评估）；尚不能判断本 M 已实现、运行或验证到哪一步。'
+        return '本次 Coverage 文件标记为 not_evaluated（未评估）。下方仍保留各行为实际观察的范围。'
     if key not in records:
-        return '已提供 Coverage 文件，但缺少本 M 的评估记录；本 M 的当前进展未知，不能据此认定未实现或已覆盖。'
+        return 'Coverage 文件缺少本 M 的评估记录。当前进展按各行为可定位的证据判断。'
     return ''
 
 
@@ -502,31 +518,6 @@ def rule_mapping(tree, projection):
     title = tree.get(source, {}).get('title', '来源业务规则待确认')
     relation = {'direct': '直接对应', 'split': '拆分对应', 'merge': '合并对应'}[projection['relation']]
     return '对应 KYM 业务规则：' + title + '（' + relation + '）'
-
-
-def source_text(payload, name):
-    if payload.startswith((b'%PDF-', b'%!PS', b'PK\x03\x04', b'GIF87a', b'GIF89a', b'\x89PNG', b'\xff\xd8\xff', b'RIFF', b'\x7fELF')):
-        return None
-    mime = mimetypes.guess_type(name)[0]
-    if mime and not (mime.startswith('text/') or mime in {'application/json', 'application/xml', 'application/javascript', 'image/svg+xml'} or mime.endswith('+json') or mime.endswith('+xml')):
-        return None
-    try:
-        text = payload.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        return None
-    if any(ord(ch) < 32 and ch not in '\r\n\t' for ch in text):
-        return None
-    return text
-
-
-def source_page(name, text, raw_relative, payload):
-    """固定风格的纯文本阅读页；源内容只进入转义后的 pre。"""
-    css = (SKILL / 'assets/reader.css').read_text(encoding='utf-8')
-    return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
-            '<title>' + esc(name) + ' · 来源阅读</title><style>' + css + '</style></head><body><header><h1>来源阅读</h1><p>' + esc(name) + '</p></header><main><section>'
-            '<p>以下按纯文本展示，保留原内容；阅读页不执行来源中的代码。</p><p>原文件摘要：sha256:' + digest(payload) + '</p><p><a href="' + esc(raw_relative) + '" download>下载原文件（保留原始字节）</a></p>'
-            '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(text) + '</pre></section></main></body></html>')
 
 
 ECQ_LABELS = {
@@ -788,7 +779,8 @@ def target_contract(profile, markdown=False):
 def markdown_page(data, report, audited, links):
     findings, nodes, caps, _, records, tree, statements = audited
     detail, kym, model = data['detail'], data['kym'], data.get('model')
-    profiles, membership, group_for = reader_structure(data, nodes, caps)
+    profiles, membership, group_for, targets = reader_structure(data, nodes, caps)
+    profile_labels = {p['id']: p['label'] for p in profiles}
     out = ['# ' + md_text(kym.get('product_id', '候选')) + ' · ' + ('TCO' if model else 'KYM') + ' 详细阅读',
            '', '本文件为候选阅读伴随，不创建业务批准、覆盖接受态或运行保证。', '', '## 阅读目的与范围', '',
            md_text(detail['intake']['purpose']), '', '读者：' + md_text(detail['intake']['audience']) + '；模式：' + md_text(detail['intake']['mode']) + '；回答状态：' + md_text(detail['intake']['status']) + '（answered=已回答；assumed=假设；pending=待确认）。', '', '### 假设', '']
@@ -820,16 +812,18 @@ def markdown_page(data, report, audited, links):
         add('共享 M/规则：' + md_text(key) + '；定义摘要：' + capability_identity(data, nodes, records, key) + '\n')
         add('本 M：' + md_text(capability_gaps(detail, findings, key)) + '\n')
         add('分组：' + md_text(group_for(key)) + '\n')
+        if targets[key]:
+            add('对应目标：' + '、'.join('[' + md_text(profile_labels[profile]) + '](#' + anchor('tp/' + profile) + ')' for profile in targets[key]) + '\n')
         add(_FULL.readings(data, markdown=True, links=links, select=('model' if model else 'kym', key)))
         if model:
-            add(ecq_capability(data, key, links, markdown=True, tps=[namespace.split('/')[1]] if namespace.startswith('tp/') else []))
-        if model:
-            add('**Topic（主题）：** ' + md_text(_FULL.text(node.get('topic', '未提供'))) + '\n')
-            add('**Scope（范围）：**\n')
-            for label, values in scope_sections(node):
-                add(label + '：\n')
-                bullets(values)
-            add('**Purpose（目的）：** ' + md_text(_FULL.text(node.get('purpose', '未提供'))) + '\n')
+            add(ecq_capability(data, key, links, markdown=True, tps=targets[key]))
+            if detail.get('reading_profile') != _FULL.PROFILE:
+                add('**Topic（主题）：** ' + md_text(_FULL.text(node.get('topic', '未提供'))) + '\n')
+                add('**Scope（范围）：**\n')
+                for label, values in scope_sections(node):
+                    add(label + '：\n')
+                    bullets(values)
+                add('**Purpose（目的）：** ' + md_text(_FULL.text(node.get('purpose', '未提供'))) + '\n')
             for projection in detail['projections']:
                 if key in projection['tco_node_ids']:
                     add(md_text(rule_mapping(tree, projection)) + '\n')
@@ -876,7 +870,7 @@ def markdown_page(data, report, audited, links):
         add('#' * (level + 1) + ' 输入 Input\n')
         bullets(cap['inputs'])
         add('#' * (level + 1) + ' 流程图与详细步骤\n')
-        add(_FULL.flow(cap, view_key, markdown=True))
+        add(_FULL.flow(cap, view_key, markdown=True, links=links))
         add('#' * (level + 1) + ' 输出 Output\n')
         bullets(cap['outputs'])
         add('#' * (level + 1) + ' 代表例子\n')
@@ -902,6 +896,7 @@ def markdown_page(data, report, audited, links):
         add('#' * (level + 1) + ' 本 M 业务问题\n')
         bullets(cap['questions'], '本 M 未记录业务问题。')
     for profile in profiles:
+        add('<a id="' + anchor('tp/' + profile['id']) + '"></a>\n')
         add('### ' + md_text(profile['label']) + '\n')
         add(md_text(profile.get('objective', profile.get('description', ''))) + '\n')
         add('声明上限：' + md_text(profile.get('claim_ceiling', '未提供')) + '\n')
@@ -913,10 +908,13 @@ def markdown_page(data, report, audited, links):
         for label, keys in groups.items():
             add('#### ' + md_text(label) + '\n')
             for key in keys:
-                render_capability(key, 'tp/' + profile['id'] + '/mc/' + label)
+                add('- [' + md_text(caps[key].get('title', key)) + '](#' + anchor('shared/' + key) + ')')
             add('')
-        add('同目标其他 M 的缺口见各自条目；全局问题见独立区域。\n')
-    unassigned = sorted(caps.keys() - {key for keys in membership.values() for key in keys})
+    if any(targets.values()):
+        add('## 已归入目标的能力\n')
+        for key in sorted(key for key, members in targets.items() if members):
+            render_capability(key, 'shared', 3)
+    unassigned = sorted(key for key, members in targets.items() if not members)
     if unassigned:
         add('## 尚未归入目标的能力\n')
         for key in unassigned:
@@ -940,7 +938,8 @@ def markdown_page(data, report, audited, links):
 def render_page(data, report, audited, links):
     findings, nodes, caps, _, records, tree, statements = audited
     detail, kym, model = data['detail'], data['kym'], data.get('model')
-    profiles, membership, group_for = reader_structure(data, nodes, caps)
+    profiles, membership, group_for, targets = reader_structure(data, nodes, caps)
+    profile_labels = {p['id']: p['label'] for p in profiles}
     css = (SKILL / 'assets/reader.css').read_text(encoding='utf-8')
     js = (SKILL / 'assets/reader.js').read_text(encoding='utf-8')
     js_hash = base64.b64encode(hashlib.sha256(js.encode('utf-8')).digest()).decode('ascii')
@@ -965,12 +964,15 @@ def render_page(data, report, audited, links):
         view_key = namespace + '/' + key
         cap = detail['capabilities'].get(key)
         add('<details class="capability" id="' + anchor(view_key) + '" data-m="' + esc(key) + '" data-tps="' + esc(json.dumps(tps, ensure_ascii=False)) + '" data-context="' + esc(namespace) + '" data-definition-sha256="' + capability_identity(data, nodes, records, key) + '"><summary>' + esc(node.get('title', key)) + ' · ' + esc(key) + '</summary><p>分组：' + esc(group_for(key)) + '</p>')
+        if tps:
+            add('<p>对应目标：' + '、'.join('<a href="#' + anchor('tp/' + profile) + '">' + esc(profile_labels[profile]) + '</a>' for profile in tps) + '</p>')
         add(_FULL.readings(data, links=links, select=('model' if model else 'kym', key)))
         add('<p class="local-gaps">本 M：' + esc(capability_gaps(detail, findings, key)) + '</p>')
         if model:
             add(ecq_capability(data, key, links, tps=tps))
         if model:
-            add('<dl><dt>Topic（主题）</dt><dd>' + esc(_FULL.text(node.get('topic', '未提供'))) + '</dd><dt>Scope（范围）</dt><dd>' + ''.join('<h4>' + esc(label) + '</h4>' + items(values) for label, values in scope_sections(node)) + '</dd><dt>Purpose（目的）</dt><dd>' + esc(_FULL.text(node.get('purpose', '未提供'))) + '</dd></dl>')
+            if detail.get('reading_profile') != _FULL.PROFILE:
+                add('<dl><dt>Topic（主题）</dt><dd>' + esc(_FULL.text(node.get('topic', '未提供'))) + '</dd><dt>Scope（范围）</dt><dd>' + ''.join('<h4>' + esc(label) + '</h4>' + items(values) for label, values in scope_sections(node)) + '</dd><dt>Purpose（目的）</dt><dd>' + esc(_FULL.text(node.get('purpose', '未提供'))) + '</dd></dl>')
             for mapping in detail['projections']:
                 if key in mapping['tco_node_ids']:
                     add('<p>' + esc(rule_mapping(tree, mapping)) + '</p><details><summary>对应关系详情</summary><p>来源节点 ID：' + esc(mapping['kym_node_id']) + '；关系原值：' + esc(mapping['relation']) + '；说明：' + esc(mapping['rationale']) + '</p></details>')
@@ -998,7 +1000,7 @@ def render_page(data, report, audited, links):
             add('<p class="notice">详细内容缺失；未评估，不能推导已覆盖。</p></details>')
             return
         add('<h3>输入 Input</h3>' + items(cap['inputs']) + '<h3>流程图与详细步骤</h3>')
-        add(_FULL.flow(cap, view_key))
+        add(_FULL.flow(cap, view_key, links=links))
         add('<h3>输出 Output</h3>' + items(cap['outputs']) + '<h3>代表例子</h3>' + items(cap['examples']) + ''.join(diagram_html(d) for d in cap['diagrams']))
         add('<h3>本 M 逐行为判断</h3><p>下方建议先说明最优先的一步；其余待满足条件仍列在状态与证据中。怎样算完成，见每行验收条件。</p>')
         shared, evaluated, states = assessment_context(data, records, key, cap['assessment'])
@@ -1016,19 +1018,24 @@ def render_page(data, report, audited, links):
             add('<tr><td><strong>' + esc(row['behavior']) + '</strong>' + ('<p>' + esc(mapping) + '</p>' if mapping else '') + '</td><td>' + esc('见' + evidence if evidence else row['evidence_summary']) + '<p>适用边界：' + esc('见' + applicability if applicability else row['applicability']) + '</p>' + '<br>'.join(refs) + '</td><td>' + esc(GAPS[row['gap_kind']]) + '</td><td>' + esc(row['next_action']) + '<p>验收：' + esc(row['acceptance']) + '</p></td></tr>')
         add('</tbody></table></div><h3>本 M 业务问题</h3>' + items(cap['questions']) + '</details>')
     for profile in profiles:
-        add('<details class="profile" data-profile="' + esc(profile['id']) + '" open><summary>' + esc(profile['label']) + '</summary><p>' + esc(profile.get('objective', profile.get('description', ''))) + '</p><p>声明上限：' + esc(profile.get('claim_ceiling', '未提供')) + '</p>')
+        add('<details class="profile" id="' + anchor('tp/' + profile['id']) + '" data-profile="' + esc(profile['id']) + '" open><summary>' + esc(profile['label']) + '</summary><p>' + esc(profile.get('objective', profile.get('description', ''))) + '</p><p>声明上限：' + esc(profile.get('claim_ceiling', '未提供')) + '</p>')
         if model:
             add(target_contract(profile))
         groups = {}
         for key in membership[profile['id']]:
             groups.setdefault(group_for(key), []).append(key)
         for label, keys in groups.items():
-            add('<details class="mc-group" open><summary>' + esc(label) + '</summary>')
+            add('<details class="mc-group" open><summary>' + esc(label) + '</summary><ul>')
             for key in keys:
-                render_capability(key, 'tp/' + profile['id'] + '/mc/' + label, [profile['id']])
-            add('</details>')
-        add('<p>同目标其他 M 的缺口见各自条目；全局问题见独立区域。</p></details>')
-    unassigned = sorted(caps.keys() - {key for keys in membership.values() for key in keys})
+                add('<li><a href="#' + anchor('shared/' + key) + '">' + esc(caps[key].get('title', key)) + '</a></li>')
+            add('</ul></details>')
+        add('</details>')
+    if any(targets.values()):
+        add('</section><section><h2>已归入目标的能力</h2>')
+        for key, members in sorted(targets.items()):
+            if members:
+                render_capability(key, 'shared', members)
+    unassigned = sorted(key for key, members in targets.items() if not members)
     if unassigned:
         add('</section><section><h2>尚未归入目标的能力</h2>')
         for key in unassigned:
@@ -1064,7 +1071,15 @@ def main(argv=None):
         data['_require_full'] = args.require_full
         audited = audit(workspace, paths, data)
         findings = audited[0]
-        evidence_bytes = {ref: path.read_bytes() for ref, path in audited[3].items()}
+        evidence_bytes = {ref: path.read_bytes() for ref, path in audited[3].items() if '#' not in ref}
+        for ref in audited[3]:
+            base, separator, fragment = ref.partition('#')
+            if separator:
+                payload = evidence_bytes[base]
+                text = _FULL.source_text(payload, base)
+                if text is None or int(fragment[1:]) > len(_FULL.source_lines(text)):
+                    raise ValueError('证据行在读取时无法解析：' + ref)
+                evidence_bytes[ref] = payload
         assets = [SKILL / 'assets/reader.css', SKILL / 'assets/reader.js', Path(__file__).resolve(), SKILL / 'scripts/reader_full.py', SKILL / 'references/reader-detail.schema.json']
         report = {'schema': 'kym_tco.reader_report.v1', 'candidate_only': True, 'reader_version': VERSION,
                   'template_sha256': digest(b''.join(p.read_bytes() for p in assets)),
@@ -1096,12 +1111,12 @@ def main(argv=None):
                 if rel in copies and copies[rel] != payload:
                     raise ValueError('来源复制路径冲突：' + rel)
                 copies[rel] = payload
-                text = source_text(payload, name)
+                text = _FULL.source_text(payload, name)
                 if text is None:
                     links[key] = quote(rel, safe='/')
                 else:
                     reader_rel = 'readable/' + digest(rel.encode('utf-8')) + '.html'
-                    copies[reader_rel] = source_page(name, text, '../' + quote(rel, safe='/'), payload).encode('utf-8')
+                    copies[reader_rel] = _FULL.source_page(name, text, '../' + quote(rel, safe='/'), payload, '../reader.html').encode('utf-8-sig')
                     links[key] = quote(reader_rel, safe='/')
             for key, binding in data['detail']['bindings'].items():
                 rel = 'sources/inputs/' + binding['path']
@@ -1109,6 +1124,12 @@ def main(argv=None):
                     rel += '.txt'
                 add_source(binding['path'], rel, data['_input_bytes'][key], binding['path'])
             for ref, path in audited[3].items():
+                base, separator, fragment = ref.partition('#')
+                if separator:
+                    links[ref] = links[base] + '#' + fragment
+                    continue
+                if ref in links and any(paths[key] == path and data['_input_bytes'][key] == evidence_bytes[ref] for key in data['detail']['bindings']):
+                    continue
                 rel = 'sources/evidence/' + ref
                 if path.suffix.lower() in {'.html', '.htm', '.svg', '.js', '.xml', '.xhtml'}:
                     rel += '.txt'
@@ -1129,13 +1150,11 @@ def main(argv=None):
             add_source(('generated', 'report'), 'reader-report.json', report_bytes, 'reader-report.json')
             page = render_page(data, report, audited, links)
             markdown = markdown_page(data, report, audited, links)
-            profiles, membership, group_for = reader_structure(data, audited[1], audited[2])
-            views = [(key, 'tp/' + profile['id'] + '/mc/' + group_for(key)) for profile in profiles for key in membership[profile['id']]]
-            assigned = {key for key, namespace in views}
-            views.extend((key, 'unassigned') for key in sorted(audited[2].keys() - assigned))
-            for key, namespace in views:
+            _, _, _, targets = reader_structure(data, audited[1], audited[2])
+            for key, members in targets.items():
                 cap = data['detail']['capabilities'].get(key)
                 if cap:
+                    namespace = 'shared' if members else 'unassigned'
                     view = namespace + '/' + key
                     copies['diagrams/' + anchor(view) + '.svg'] = _FULL.graph(cap, view, '../reader.html').encode('utf-8')
             output.mkdir(parents=True, exist_ok=True)
@@ -1143,7 +1162,7 @@ def main(argv=None):
                 target = output / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(payload)
-            (output / 'reader.html').write_text(page, encoding='utf-8')
+            (output / 'reader.html').write_text(page, encoding='utf-8-sig')
             (output / 'reader.md').write_text(markdown, encoding='utf-8')
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if report['error_count'] else 0

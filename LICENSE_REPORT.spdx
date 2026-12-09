@@ -1,11 +1,11 @@
 SPDXVersion: SPDX-2.3
 DataLicense: CC0-1.0
 SPDXID: SPDXRef-DOCUMENT
-DocumentName: bm-kym-tco-v0.4.10-candidate
-DocumentNamespace: https://spdx.org/spdxdocs/bm-kym-tco-v0.4.10-candidate
+DocumentName: bm-kym-tco-v0.4.11-candidate
+DocumentNamespace: https://spdx.org/spdxdocs/bm-kym-tco-v0.4.11-candidate
 FileName: ./.codex/skills/build-kym/SKILL.md
 SPDXID: SPDXRef-File-1
-FileChecksum: SHA256: 92b6ea6bee1926f06b58aee614e8b82dc57de23cd3f562c8eca4a45ee0eadc2b
+FileChecksum: SHA256: 74483b1a692497fba4874b306ca9f702a0505a9776d33265144959686ff00927
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -19,21 +19,21 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/assets/reader.css
 SPDXID: SPDXRef-File-3
-FileChecksum: SHA256: 37d3c9a8e6155e042d8cb95b663f5e41848561b9cf985f20f529d02bf9345ec1
+FileChecksum: SHA256: 0b9e2f1515edec642284465054374727f28859eff46913566b881ecfb326ac23
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/assets/reader.js
 SPDXID: SPDXRef-File-4
-FileChecksum: SHA256: a3d3e34ef9cbe6ff137c6fbd410d9b6008c1023278f53816b551482e1ba0b9ad
+FileChecksum: SHA256: fce6ab4122850d61fe705d9dc3ccdf736da6dba8d88681374789adda9bd36e44
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/distribution.json
 SPDXID: SPDXRef-File-5
-FileChecksum: SHA256: 51e7476b9d32ef8f31099182cf9684a2e230821b00979e967ca062af98b5e557
+FileChecksum: SHA256: 3856d66f7e7c5d98606f8116010ee7c30d657ed5fc95c262600774aa1905df82
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -89,7 +89,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/references/kym-reader-quality.md
 SPDXID: SPDXRef-File-13
-FileChecksum: SHA256: 9b206daf02f5859210cedda78fd35483d48dddc29856ac26b00ad63bf7d801f1
+FileChecksum: SHA256: 78056b363e0d697f7f8e23803c5ea54af87a0b081e3d8675520d9562093ccd6c
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -124,21 +124,21 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/references/reader-detail.schema.json
 SPDXID: SPDXRef-File-18
-FileChecksum: SHA256: d98284b2f1c9aca3b197580b75a12e7e235e78f9fe31c59b9969f1700bb815e2
+FileChecksum: SHA256: 48806e642e482e179c74d41048a88e9c71b8cfbd874f118c6cd5b986127f1794
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/references/reader-workflow.md
 SPDXID: SPDXRef-File-19
-FileChecksum: SHA256: 24c7a20bca6344522850d995f6de0c0141bb16031e14d568fa23971c59a86914
+FileChecksum: SHA256: 633805cc86717af4e18eeda69976dd0186c2ed1d9866e6ef4a1a7fc65a9b6b03
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/references/revision-relations.md
 SPDXID: SPDXRef-File-20
-FileChecksum: SHA256: 75a409eca91639b020161880862c9b5e627b83602df6885fff72b7677db79e1a
+FileChecksum: SHA256: 974dbe601d9338c605b948e56118d8f848c558e712c852de210b55acc36e0672
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -187,14 +187,14 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/scripts/reader.py
 SPDXID: SPDXRef-File-27
-FileChecksum: SHA256: 5a1fe5b9e0f4470467f1027ba0abc6a2c516c3e3fc2661aac19f581d2b3b5e23
+FileChecksum: SHA256: 336626d13884763c21c0928f1639200eaf9bdd7226b1e5bd1507ee3f1d82be35
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/scripts/reader_full.py
 SPDXID: SPDXRef-File-28
-FileChecksum: SHA256: 99254cec4682f40c0decb6a1a9202403f030615c549aeff3daedc6456ccf05cf
+FileChecksum: SHA256: e77b3756b7300eb65103bd392d864d63ec0f818305aa3319511538ce87ee94bc
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -208,14 +208,14 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/scripts/rule_trace.py
 SPDXID: SPDXRef-File-30
-FileChecksum: SHA256: 9dabe62a51ec237bec1b36ffe216e4f8f3c41f11abf99cffd4a838603a98c71d
+FileChecksum: SHA256: c5b4604afbc2f3b4ccbd3b79372bab32881f6499e7e2b78fa99c7a8a43f797cd
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/SKILL.md
 SPDXID: SPDXRef-File-31
-FileChecksum: SHA256: f419c8f05ce81808f7e6f578fa6467fa7723e9c3cd12211aa30723ed1246545d
+FileChecksum: SHA256: 754447d4717ba02a46a5a0766a2269823960f2e9355eabdf553a2faa93602a09
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -229,21 +229,21 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/assets/reader.css
 SPDXID: SPDXRef-File-33
-FileChecksum: SHA256: 37d3c9a8e6155e042d8cb95b663f5e41848561b9cf985f20f529d02bf9345ec1
+FileChecksum: SHA256: 0b9e2f1515edec642284465054374727f28859eff46913566b881ecfb326ac23
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/assets/reader.js
 SPDXID: SPDXRef-File-34
-FileChecksum: SHA256: 989f180f1af23fd97aacf5fd935be935cb1fe042a02ebb8ad519c671ed566987
+FileChecksum: SHA256: 4754cd856b841b7417f95816c1c58d46711f447f8699cf7fdf11e358db3dd729
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/distribution.json
 SPDXID: SPDXRef-File-35
-FileChecksum: SHA256: 9a500efb6a04a59c1d95728c9bcfba0b8f42a77c0f71ce9ebf5d580b617a557c
+FileChecksum: SHA256: 4e3c8c3a32bbcdfb86075fb7d62232e1cf423d23baaabfe04e70ab1f933fc3a5
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -271,7 +271,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/references/external-workspace.md
 SPDXID: SPDXRef-File-39
-FileChecksum: SHA256: 9ceb93cc5ec5ef402f145e13cb2fa094921e22ce336cbda343e365fd32c893ec
+FileChecksum: SHA256: bfc48068e8e168c554d7cc46066b459dbca7108554c705b464f60e95c9695621
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -299,14 +299,14 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/references/reader-detail.schema.json
 SPDXID: SPDXRef-File-43
-FileChecksum: SHA256: d98284b2f1c9aca3b197580b75a12e7e235e78f9fe31c59b9969f1700bb815e2
+FileChecksum: SHA256: 48806e642e482e179c74d41048a88e9c71b8cfbd874f118c6cd5b986127f1794
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/references/reader-workflow.md
 SPDXID: SPDXRef-File-44
-FileChecksum: SHA256: f5dd56f31e7fef4779b68df0679a4b2428d39045eb33728f826c66315dadb0a3
+FileChecksum: SHA256: f7f30a6fe3e5a5ac5717cd3e8d84b6871aa497f3cbbfc61bdc6eec889aebfa44
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -327,7 +327,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/references/tco-progress.md
 SPDXID: SPDXRef-File-47
-FileChecksum: SHA256: 3b476e96751c21615a616bb7d7d6bea8a526ae7a8620faf4a6d1f5a403d1075a
+FileChecksum: SHA256: 6fcc75019f369c1421d030bec8763d394de6192f8b331122c2260f46d32e9cde
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -369,21 +369,21 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/scripts/progress.py
 SPDXID: SPDXRef-File-53
-FileChecksum: SHA256: c0186d2b3f71c9b98304ee4acfb3e23c736de0b48514116814bdc3782c75147b
+FileChecksum: SHA256: 2f6b415aeefb67921ada83fdc96ed2fd235c5627b35333f55e0c7e989c4409cd
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/scripts/reader.py
 SPDXID: SPDXRef-File-54
-FileChecksum: SHA256: 70a9275302c50a78317aa761eeda791710d5f425d514b1ec7d1c2423b49cbf71
+FileChecksum: SHA256: 565d6b79c7dc169490bedf5a7b675c35e077707085321e8aa6095e03306b9e22
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/scripts/reader_full.py
 SPDXID: SPDXRef-File-55
-FileChecksum: SHA256: a91d285731bb9c334724ac533b2009d6bc69f12a7c39a0e9f60ca0533845a0ad
+FileChecksum: SHA256: d36a0c1d43f753f666a6476f8d8bea284ab6dfa2afe98271cec5c216447faebe
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -404,7 +404,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./CHANGELOG.md
 SPDXID: SPDXRef-File-58
-FileChecksum: SHA256: 3d0b30d36eaf9ce28034d3a28957df0e53036c340f30da981b3efb3b0f9b41d9
+FileChecksum: SHA256: 4184b6c7ca97d56b7c1db84705ca50a3bc0248e0b5745786736df0d213465060
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -439,14 +439,14 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./README.md
 SPDXID: SPDXRef-File-63
-FileChecksum: SHA256: cad195d705a65a68a5348dd2dc0ed1f3c0550eda1bb6e7032df7f95c87bc3103
+FileChecksum: SHA256: 5f4f6f83d317a3277440e4dec38a529aed1b340615372724eab67e21810fc0d5
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./README.zh-CN.md
 SPDXID: SPDXRef-File-64
-FileChecksum: SHA256: 4ec972b132ca554bcc304aad9a4520de44c0160f2863ee86cd7aa8f068b9e1e7
+FileChecksum: SHA256: 3da7b5433ffdb1fb3f2d7e3af444febf6c751fafd72e90c56020a6804e5b0067
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -474,14 +474,14 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./pyproject.toml
 SPDXID: SPDXRef-File-68
-FileChecksum: SHA256: 0f1a00db5b0dca89cb130890ce283491bfa58d30cbc522f8fbffc6bda0330597
+FileChecksum: SHA256: 3e8a53029fd36a192421c05c97c3e44954b7994b9f1aa33576d031e299f2ade1
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/__init__.py
 SPDXID: SPDXRef-File-69
-FileChecksum: SHA256: c3814c046f0bfa2089278847bd4d39ca1527e86c5c8eafd5b9aa25248832a9cf
+FileChecksum: SHA256: b68496fa31564a904f300c725c0e590d67c3f0e3bc378ba71ee9a5e94360f319
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -796,7 +796,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/schemas/supported_host_registry_v2.schema.json
 SPDXID: SPDXRef-File-114
-FileChecksum: SHA256: af4c2558564bbe4d837cb57f12b682b45205f4b1e88077215dac540e8e5bd77e
+FileChecksum: SHA256: 0a207e1c97af7c6ca52b875c92c85b7e64c06e36f364d08e2f638bafd83a869e
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -929,7 +929,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/supported_host.py
 SPDXID: SPDXRef-File-133
-FileChecksum: SHA256: 585f28cf8b4424a6f305eb2eaacef97ef52051e4c14917a183444241eeadadcb
+FileChecksum: SHA256: 8031bacdddf9add940f738dc4855b950165d06c1d64c2615dc3c20100c03e5c2
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -943,7 +943,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/tco_cli.py
 SPDXID: SPDXRef-File-135
-FileChecksum: SHA256: cc371c5aa6a0d1b9e205432772e500b3b236e481e59862998fc33b2e890c89b0
+FileChecksum: SHA256: f11fa05afebc585d044ebda2dfdf6075ce69f08ef7e7f403c48a8869cf1ed49e
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -964,7 +964,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/tco_package.py
 SPDXID: SPDXRef-File-138
-FileChecksum: SHA256: c22609105842f3e15dccb53db8333ea1bc3cedd9ca684cb46c8dce56cf5d7ddc
+FileChecksum: SHA256: bbdb5ef885b67ab840a3e7e24237b476b33aa9f9f302c483cb0304cd20032b57
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION

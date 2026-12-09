@@ -184,6 +184,10 @@ def parser() -> argparse.ArgumentParser:
     package.add_argument("--node", action="append", default=[])
     package.add_argument("--execution-result", type=Path, action="append", default=[])
     package.add_argument("--package-dir", type=Path)
+    package.add_argument(
+        "--source-kym-sha256",
+        help="require this SHA-256 of the stored KYM revision bytes (with optional sha256: prefix)",
+    )
     multi_input = sub.add_parser("orchestrate-candidate")
     multi_input.add_argument("--product-id", required=True)
     multi_input.add_argument("--input-manifest", type=Path, required=True)
@@ -428,6 +432,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         return build_tco_candidate_package(
             workspace, args.product_id, args.model, args.coverage,
             args.node, args.execution_result, args.package_dir,
+            source_kym_sha256=args.source_kym_sha256,
         )
     if args.command == "orchestrate-candidate":
         return build_multi_input_candidate_package(
