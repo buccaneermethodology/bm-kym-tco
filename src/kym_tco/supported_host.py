@@ -47,14 +47,14 @@ EXTERNAL_SKILL_DISTRIBUTIONS = {
         "release_status": "released",
         "skill_byte_digest": "sha256:6708a2f115db09f410305de7c6b7df7b4b671552dc860dfd5678a91bac4950fb",
         "skill_tree_digest": "sha256:9c5f391c241989416ab993b325fe5388bbd88e3bfe8db6021c02789388d4db39",
-        "distribution_manifest_digest": "sha256:7913f2e372041e64c43bba2bab5ba91bc08c6bfe24cd265b9b5d5c74019bc8fd",
+        "distribution_manifest_digest": "sha256:0d913101f88e4490dafedf192d3de183daf3915d63d502921f0d6033ed51e199",
     },
     "build-tco-coverage": {
         "distribution_version": "v0.4.12",
         "release_status": "released",
         "skill_byte_digest": "sha256:057fd4c9fa33ec6c5a88fdfc48527ca3f5411fb78584f569066a02776adeed9d",
         "skill_tree_digest": "sha256:0f5bd4f4a741c50cd146660fd8cbbc0f2d0c61fe9c8acea10ef1f7e9415a668a",
-        "distribution_manifest_digest": "sha256:781e3ddf19adc3f66cf5c70db8e8edc5000d919887c5da34fe36987b44a2d5ff",
+        "distribution_manifest_digest": "sha256:ee6492fb2fadfd8da9ba58d755e55c4c058bb355b20438fbaec46d69bbca4255",
     },
 }
 

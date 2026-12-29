@@ -33,7 +33,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/distribution.json
 SPDXID: SPDXRef-File-5
-FileChecksum: SHA256: 7913f2e372041e64c43bba2bab5ba91bc08c6bfe24cd265b9b5d5c74019bc8fd
+FileChecksum: SHA256: 0d913101f88e4490dafedf192d3de183daf3915d63d502921f0d6033ed51e199
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -243,7 +243,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/distribution.json
 SPDXID: SPDXRef-File-35
-FileChecksum: SHA256: 781e3ddf19adc3f66cf5c70db8e8edc5000d919887c5da34fe36987b44a2d5ff
+FileChecksum: SHA256: ee6492fb2fadfd8da9ba58d755e55c4c058bb355b20438fbaec46d69bbca4255
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -929,7 +929,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/supported_host.py
 SPDXID: SPDXRef-File-133
-FileChecksum: SHA256: f23606cf8c1be12497016985e5f2751c61b04751e6d4f6766be923766c522b78
+FileChecksum: SHA256: 3c94f07946705b6a1b36cbfed0477633175e1adddde4b904b401faeccd42f950
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
