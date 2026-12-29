@@ -242,7 +242,7 @@ def _handoff_inputs(workspace: Path, refs: dict[str, str]) -> dict[str, Any]:
                 raise ContractError("invalid KYM base revision")
             product = draft.get("product_id", "slice4-candidate")
             path = project_root(workspace, product) / "kym/revisions" / f"kym-{revision}.json"
-            base = resolved_within(workspace, path.relative_to(workspace.resolve()).as_posix(), "KYM base revision")
+            base = _external_workspace_path(workspace, path.relative_to(workspace.resolve()).as_posix(), "KYM base revision")
             if not base.is_file() or base == (workspace / refs["kym"]).resolve():
                 raise ContractError("missing or self-referential KYM base")
             doc = load_json(base)
@@ -254,7 +254,7 @@ def _handoff_inputs(workspace: Path, refs: dict[str, str]) -> dict[str, Any]:
         model = load_json(workspace / refs["tco_model"])
         product = model.get("product_id", "slice4-candidate")
         root = project_root(workspace, product)
-        path = resolved_within(workspace, (root / "config.json").relative_to(workspace.resolve()).as_posix(), "coverage config")
+        path = _external_workspace_path(workspace, (root / "config.json").relative_to(workspace.resolve()).as_posix(), "coverage config")
         config = load_config(root)
         facts["config_digest"] = digest_bytes(path.read_bytes())
         facts["unassessed"] = (
@@ -262,6 +262,33 @@ def _handoff_inputs(workspace: Path, refs: dict[str, str]) -> dict[str, Any]:
             and config["coverage_mode"] == proposal.get("coverage_mode") == "not_evaluated"
         )
     return facts
+
+
+def validate_handoff_evidence(workspace: Path, bundle: dict[str, Any]) -> None:
+    context = bundle["applicability_context"]
+    refs = {}
+    for kind, source in context["candidate_refs"].items():
+        path = _external_workspace_path(workspace, source["ref"], "candidate companion")
+        if digest_bytes(path.read_bytes()) != source["byte_digest"]:
+            raise ContractError("candidate companion changed")
+        refs[kind] = source["ref"]
+    inputs = _handoff_inputs(workspace, refs)
+    registry = load_gate_registry()
+    rows = {row["gate_id"]: row for row in bundle["gates"]}
+    if (registry["registry_digest"] != bundle["gate_registry_digest"]
+            or len(rows) != len(bundle["gates"])
+            or set(rows) != {row["gate_id"] for row in registry["gates"]}):
+        raise ContractError("handoff registry mismatch")
+    for gate in registry["gates"]:
+        row = rows[gate["gate_id"]]
+        applies, evidence = _gate_applicability(gate, context, refs, inputs)
+        if evidence != row["predicate_evidence"] or applies != row["applicable"]:
+            raise ContractError("handoff evidence mismatch")
+        if applies and gate["required_when_applicable"]:
+            if row["status"] != "passed" or not row["attempted"] or row["exit_code"] != 0:
+                raise ContractError("required handoff gate not passed")
+        if not applies and (row["status"] != "not_applicable" or row["attempted"]):
+            raise ContractError("unexpected inactive handoff gate")
 
 
 def _unmet(gate, by_id):

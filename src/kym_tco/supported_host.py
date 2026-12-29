@@ -47,14 +47,14 @@ EXTERNAL_SKILL_DISTRIBUTIONS = {
         "release_status": "released",
         "skill_byte_digest": "sha256:6708a2f115db09f410305de7c6b7df7b4b671552dc860dfd5678a91bac4950fb",
         "skill_tree_digest": "sha256:9c5f391c241989416ab993b325fe5388bbd88e3bfe8db6021c02789388d4db39",
-        "distribution_manifest_digest": "sha256:b87c334d52791bca668a003cce0f3e7f56af23c561d4e895a6b9b88a174493ba",
+        "distribution_manifest_digest": "sha256:7913f2e372041e64c43bba2bab5ba91bc08c6bfe24cd265b9b5d5c74019bc8fd",
     },
     "build-tco-coverage": {
         "distribution_version": "v0.4.12",
         "release_status": "released",
         "skill_byte_digest": "sha256:057fd4c9fa33ec6c5a88fdfc48527ca3f5411fb78584f569066a02776adeed9d",
         "skill_tree_digest": "sha256:0f5bd4f4a741c50cd146660fd8cbbc0f2d0c61fe9c8acea10ef1f7e9415a668a",
-        "distribution_manifest_digest": "sha256:c528c847083ec8f8c83c0a6f63515986f717a53480b2799ac133ab7c7377c6ca",
+        "distribution_manifest_digest": "sha256:781e3ddf19adc3f66cf5c70db8e8edc5000d919887c5da34fe36987b44a2d5ff",
     },
 }
 
@@ -1195,6 +1195,10 @@ def external_consume_check(workspace: Path, candidate_ref: str, evidence_ref: st
                 ("release_status", "release_status"),
             )):
                 raise ContractError("skill_version_incompatible")
+        # A consumer can present one member of the set. Recheck its companions
+        # and external base/config before trusting the joint gate decision.
+        from .post_generation_pipeline import validate_handoff_evidence
+        validate_handoff_evidence(workspace, bundle)
         return {
             "status": "consumable_after_evidence_check", "consumable": True,
             "lifecycle_status": "candidate_not_approved", "candidate_ref": candidate_ref,
