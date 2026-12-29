@@ -47,14 +47,14 @@ EXTERNAL_SKILL_DISTRIBUTIONS = {
         "release_status": "released",
         "skill_byte_digest": "sha256:6708a2f115db09f410305de7c6b7df7b4b671552dc860dfd5678a91bac4950fb",
         "skill_tree_digest": "sha256:9c5f391c241989416ab993b325fe5388bbd88e3bfe8db6021c02789388d4db39",
-        "distribution_manifest_digest": "sha256:0d913101f88e4490dafedf192d3de183daf3915d63d502921f0d6033ed51e199",
+        "distribution_manifest_digest": "sha256:012e19bca6fc108dda61ab82b1147d4ba6c24857d704628cc61009c1563d58da",
     },
     "build-tco-coverage": {
         "distribution_version": "v0.4.12",
         "release_status": "released",
         "skill_byte_digest": "sha256:057fd4c9fa33ec6c5a88fdfc48527ca3f5411fb78584f569066a02776adeed9d",
         "skill_tree_digest": "sha256:0f5bd4f4a741c50cd146660fd8cbbc0f2d0c61fe9c8acea10ef1f7e9415a668a",
-        "distribution_manifest_digest": "sha256:ee6492fb2fadfd8da9ba58d755e55c4c058bb355b20438fbaec46d69bbca4255",
+        "distribution_manifest_digest": "sha256:7dcfa6734db34f12ecfe13daebaa9ba0344c8c496760b4fef85e9211b9988869",
     },
 }
 
@@ -1106,13 +1106,8 @@ def external_consume_check(workspace: Path, candidate_ref: str, evidence_ref: st
             or host_identity.get("target_workspace_realpath") != str(workspace)
         ):
             raise ContractError("host_profile_identity_mismatch")
-        from .post_generation_pipeline import validate_external_disposition_envelope
-        validate_external_disposition_envelope(
-            workspace,
-            bundle.get("partial_output_disposition"),
-            expected_pipeline_run_id=identity.get("pipeline_run_id"),
-            expected_request_payload_digest=context.get("request_payload_digest"),
-        )
+        from .post_generation_pipeline import validate_bundle_disposition
+        validate_bundle_disposition(workspace, bundle)
         selection = context.get("skill_selection") or {}
         if selection.get("assurance") not in {"host_attested", "operator_confirmed"}:
             raise ContractError("skill_selection_assurance_unsupported")

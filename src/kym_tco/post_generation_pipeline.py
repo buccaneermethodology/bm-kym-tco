@@ -730,6 +730,20 @@ def validate_delivery_manifest(workspace: Path, document: dict[str, Any]) -> dic
     return document
 
 
+def validate_bundle_disposition(workspace: Path, document: dict[str, Any]) -> None:
+    """Passed bundles have no failed outputs. Failure evidence remains mandatory."""
+    envelope = document["partial_output_disposition"]
+    if document["aggregate_status"] == "passed":
+        if envelope is not None:
+            raise ContractError("successful bundle cannot claim partial failure disposition")
+        return
+    validate_external_disposition_envelope(
+        workspace, envelope,
+        expected_pipeline_run_id=document["pipeline_identity"]["pipeline_run_id"],
+        expected_request_payload_digest=document["applicability_context"]["request_payload_digest"],
+    )
+
+
 def validate_validation_bundle(
     document: dict[str, Any], registry: dict[str, Any], workspace: Path, request: dict[str, Any],
     profile_override: dict[str, Any] | None = None,
@@ -750,13 +764,7 @@ def validate_validation_bundle(
     if document["cli_identity"] != _cli_identity(workspace, profile):
         raise ContractError("CLI identity mismatch")
     if profile.get("host_profile_id") == EXTERNAL_PROFILE_ID:
-        identity = document.get("pipeline_identity", {})
-        validate_external_disposition_envelope(
-            workspace,
-            document.get("partial_output_disposition"),
-            expected_pipeline_run_id=identity.get("pipeline_run_id"),
-            expected_request_payload_digest=context.get("request_payload_digest"),
-        )
+        validate_bundle_disposition(workspace, document)
     expected = {gate["gate_id"]: gate for gate in registry["gates"]}
     ids = [row["gate_id"] for row in document["gates"]]
     if len(ids) != len(set(ids)) or set(ids) != set(expected):
@@ -1579,6 +1587,10 @@ def run_post_generation_pipeline(
         "; ".join(integrity_blockers) if integrity_blockers else None,
     )
     artifacts = _expected_artifacts(workspace, request, rows)
+    if external and partial_output.get("status") != "not_required" and not any(
+        r["required"] and r["applicable"] and r["status"] != "passed" for r in rows
+    ):
+        raise ContractError("partial outputs cannot be consumed as a successful run")
     counts = {status: sum(row["status"] == status for row in rows) for status in TERMINAL}
     required_blockers = [row["gate_id"] for row in rows if row["required"] and row["applicable"] and row["status"] != "passed"]
     required_failures = [row["gate_id"] for row in rows if row["required"] and row["applicable"] and row["status"] == "failed"]
@@ -1595,7 +1607,7 @@ def run_post_generation_pipeline(
         "gate_registry_digest": registry["registry_digest"], "gates": rows,
         "denominator": {"registry_total": len(registry["gates"]), "outcome_total": len(rows), **counts, "required_blockers": required_blockers},
         "aggregate_status": aggregate, "artifacts": artifacts,
-        "partial_output_disposition": _external_disposition_envelope(partial_output) if external else None,
+        "partial_output_disposition": _external_disposition_envelope(partial_output) if external and aggregate != "passed" else None,
         "claim_ceiling": CLAIM_CEILING,
     }
     bundle["bundle_digest"] = bundle_payload_digest(bundle)
