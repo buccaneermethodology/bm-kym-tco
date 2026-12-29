@@ -1,11 +1,11 @@
 SPDXVersion: SPDX-2.3
 DataLicense: CC0-1.0
 SPDXID: SPDXRef-DOCUMENT
-DocumentName: bm-kym-tco-v0.4.11-candidate
-DocumentNamespace: https://spdx.org/spdxdocs/bm-kym-tco-v0.4.11-candidate
+DocumentName: bm-kym-tco-v0.4.12-candidate
+DocumentNamespace: https://spdx.org/spdxdocs/bm-kym-tco-v0.4.12-candidate
 FileName: ./.codex/skills/build-kym/SKILL.md
 SPDXID: SPDXRef-File-1
-FileChecksum: SHA256: 74483b1a692497fba4874b306ca9f702a0505a9776d33265144959686ff00927
+FileChecksum: SHA256: 6708a2f115db09f410305de7c6b7df7b4b671552dc860dfd5678a91bac4950fb
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -33,7 +33,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-kym/distribution.json
 SPDXID: SPDXRef-File-5
-FileChecksum: SHA256: 3856d66f7e7c5d98606f8116010ee7c30d657ed5fc95c262600774aa1905df82
+FileChecksum: SHA256: b87c334d52791bca668a003cce0f3e7f56af23c561d4e895a6b9b88a174493ba
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -215,7 +215,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/SKILL.md
 SPDXID: SPDXRef-File-31
-FileChecksum: SHA256: 754447d4717ba02a46a5a0766a2269823960f2e9355eabdf553a2faa93602a09
+FileChecksum: SHA256: 057fd4c9fa33ec6c5a88fdfc48527ca3f5411fb78584f569066a02776adeed9d
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -243,7 +243,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./.codex/skills/build-tco-coverage/distribution.json
 SPDXID: SPDXRef-File-35
-FileChecksum: SHA256: 4e3c8c3a32bbcdfb86075fb7d62232e1cf423d23baaabfe04e70ab1f933fc3a5
+FileChecksum: SHA256: c528c847083ec8f8c83c0a6f63515986f717a53480b2799ac133ab7c7377c6ca
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -404,7 +404,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./CHANGELOG.md
 SPDXID: SPDXRef-File-58
-FileChecksum: SHA256: 4184b6c7ca97d56b7c1db84705ca50a3bc0248e0b5745786736df0d213465060
+FileChecksum: SHA256: be4d874416b18d45a69227a12e5e7d559e8e7a92c8ad56a02c637a903b0b398f
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -474,14 +474,14 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./pyproject.toml
 SPDXID: SPDXRef-File-68
-FileChecksum: SHA256: 3e8a53029fd36a192421c05c97c3e44954b7994b9f1aa33576d031e299f2ade1
+FileChecksum: SHA256: e7e05bfaa62574817739236e1c2c61ad2beb500f57b1899e4973ab6a20b93d53
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/__init__.py
 SPDXID: SPDXRef-File-69
-FileChecksum: SHA256: b68496fa31564a904f300c725c0e590d67c3f0e3bc378ba71ee9a5e94360f319
+FileChecksum: SHA256: 20b7d8b1dd3e95418aeec2afd2227af1cd79bb58556b644c5410123d531a84ba
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -537,7 +537,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/gate_registry.py
 SPDXID: SPDXRef-File-77
-FileChecksum: SHA256: 673362893f741402f4974fee7145667eeb7135c00157003319aca317cbc29cf9
+FileChecksum: SHA256: 6d018b871ba7dc7e758891b55ebed4c14a3b3ac9e0c998bfdabbcbd26cc68724
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -572,7 +572,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/post_generation_pipeline.py
 SPDXID: SPDXRef-File-82
-FileChecksum: SHA256: 10a93c62dca4fe4b33569b697f6c22fba21607ce24d184e2de48f9629ef53ea6
+FileChecksum: SHA256: d8f5e567b42727cedf897759dc3402708026d282ce85049f0765e12d2159469a
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -677,7 +677,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/schemas/gate_registry_v1.json
 SPDXID: SPDXRef-File-97
-FileChecksum: SHA256: 82bfc7b0cd7f9a6c26c0d812d81014afceeac3aacaa2d41fbd169c51b57f95ff
+FileChecksum: SHA256: 34fc262dc93bd081000d69718feff0a3d699d22524e2d2c7823055dee772efcc
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -796,7 +796,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/schemas/supported_host_registry_v2.schema.json
 SPDXID: SPDXRef-File-114
-FileChecksum: SHA256: 0a207e1c97af7c6ca52b875c92c85b7e64c06e36f364d08e2f638bafd83a869e
+FileChecksum: SHA256: 3a450a59311dcb0b7a555625ebafa3780256a6c305591e5c55af1fdf4058fd4c
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION
@@ -929,7 +929,7 @@ FileCopyrightText: NOASSERTION
 
 FileName: ./src/kym_tco/supported_host.py
 SPDXID: SPDXRef-File-133
-FileChecksum: SHA256: 8031bacdddf9add940f738dc4855b950165d06c1d64c2615dc3c20100c03e5c2
+FileChecksum: SHA256: f3134086c3d40dd0f01a6a7f4fdfdaed619be71d546ac3862f685bf41840dbf7
 LicenseConcluded: NOASSERTION
 LicenseInfoInFile: NOASSERTION
 FileCopyrightText: NOASSERTION

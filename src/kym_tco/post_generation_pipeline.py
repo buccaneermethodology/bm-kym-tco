@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import re
 import platform
 import subprocess
 import sys
@@ -227,8 +228,52 @@ def _cli_identity(workspace: Path, profile: dict[str, Any] | None = None) -> dic
     }
 
 
+def _handoff_inputs(workspace: Path, refs: dict[str, str]) -> dict[str, Any]:
+    """Recompute from current bytes at execution and consumption, never from a claimed gate."""
+    from .common import project_root
+    from .workspace import load_config
+
+    facts: dict[str, Any] = {}
+    if "kym" in refs:
+        draft = load_json(workspace / refs["kym"])
+        revision = draft.get("base_revision")
+        if revision is not None:
+            if not isinstance(revision, str) or not re.fullmatch(r"r[0-9]+", revision):
+                raise ContractError("invalid KYM base revision")
+            product = draft.get("product_id", "slice4-candidate")
+            path = project_root(workspace, product) / "kym/revisions" / f"kym-{revision}.json"
+            base = resolved_within(workspace, path.relative_to(workspace.resolve()).as_posix(), "KYM base revision")
+            if not base.is_file() or base == (workspace / refs["kym"]).resolve():
+                raise ContractError("missing or self-referential KYM base")
+            doc = load_json(base)
+            if doc.get("revision") != revision or doc.get("product_id") != product:
+                raise ContractError("KYM base identity mismatch")
+            facts["base"] = {"ref": _portable(base, workspace), "byte_digest": digest_bytes(base.read_bytes())}
+    if "coverage" in refs and "tco_model" in refs:
+        proposal = load_json(workspace / refs["coverage"])
+        model = load_json(workspace / refs["tco_model"])
+        product = model.get("product_id", "slice4-candidate")
+        root = project_root(workspace, product)
+        path = resolved_within(workspace, (root / "config.json").relative_to(workspace.resolve()).as_posix(), "coverage config")
+        config = load_config(root)
+        facts["config_digest"] = digest_bytes(path.read_bytes())
+        facts["unassessed"] = (
+            config["product_id"] == model.get("product_id") == proposal.get("product_id")
+            and config["coverage_mode"] == proposal.get("coverage_mode") == "not_evaluated"
+        )
+    return facts
+
+
+def _unmet(gate, by_id):
+    dependencies = gate["dependencies"]
+    if gate["gate_id"] == "G-TCO-AUDIT" and by_id["G-TCO-VERIFY"]["status"] == "not_applicable":
+        # Only the runtime command is inapplicable. Both structural gates remain mandatory.
+        dependencies = [dep for dep in dependencies if dep != "G-TCO-VERIFY"]
+    return [dep for dep in dependencies if by_id.get(dep, {}).get("status") != "passed"]
+
+
 def _gate_applicability(
-    gate: dict[str, Any], context: dict[str, Any], refs: dict[str, str]
+    gate: dict[str, Any], context: dict[str, Any], refs: dict[str, str], handoff: dict[str, Any]
 ) -> tuple[bool, list[dict[str, Any]]]:
     gid = gate["gate_id"]
     raw = set(context["input_kinds"]) & {"repo", "conversation_text", "file_set", "dashboard", "kb"}
@@ -264,6 +309,12 @@ def _gate_applicability(
         applicable = pair; predicate_inputs = {"report_projection_requested": pair, "candidate_refs": context["candidate_refs"]}
     elif gid == "G-FINAL-PACKAGE":
         applicable = False; predicate_inputs = {"slice6_authorized": False}
+    if gid == "G-TCO-VERIFY" and pair:
+        predicate_inputs = {**predicate_inputs, "config_digest": handoff["config_digest"],
+                            "coverage_not_evaluated": handoff["unassessed"]}
+        applicable = not handoff["unassessed"]
+    if gid.startswith("G-KYM-") and "base" in handoff:
+        predicate_inputs = {**predicate_inputs, "base": handoff["base"]}
     evidence = [
         {"field": "rule_ref", "value": gate["applicability_rule_id"]},
         {"field": "normalized_source_ledger", "ref": context["normalized_source_ledger_ref"], "byte_digest": context["normalized_source_ledger_byte_digest"]},
@@ -664,6 +715,7 @@ def validate_validation_bundle(
     if document["bundle_digest"] != bundle_payload_digest(document):
         raise ContractError("validation bundle digest mismatch")
     context, profile, refs = _applicability_context(workspace, request, profile_override)
+    handoff = _handoff_inputs(workspace, refs)
     if document["applicability_context"] != context:
         raise ContractError("frozen applicability context mismatch")
     if document["skill_identities"] != _skill_identities(workspace, profile):
@@ -685,7 +737,7 @@ def validate_validation_bundle(
     by_id = {row["gate_id"]: row for row in document["gates"]}
     for row in document["gates"]:
         contract = expected[row["gate_id"]]
-        applicable, evidence = _gate_applicability(contract, context, refs)
+        applicable, evidence = _gate_applicability(contract, context, refs, handoff)
         if row["stage"] != contract["stage"] or row["dependencies"] != contract["dependencies"]:
             raise ContractError(f"gate semantic identity mismatch: {row['gate_id']}")
         if row["required"] != bool(contract["required_when_applicable"]):
@@ -698,7 +750,7 @@ def validate_validation_bundle(
             raise ContractError(f"non-applicable gate status mismatch: {row['gate_id']}")
         if row["status"] in {"passed", "failed"} and not row["attempted"]:
             raise ContractError(f"gate attempted mismatch: {row['gate_id']}")
-        failed_dependencies = [dep for dep in row["dependencies"] if by_id[dep]["status"] != "passed"]
+        failed_dependencies = _unmet(row, by_id)
         if applicable and failed_dependencies and row["status"] != "blocked":
             raise ContractError(f"gate dependency bypass: {row['gate_id']}")
         status = row["status"]
@@ -712,7 +764,7 @@ def validate_validation_bundle(
             raise ContractError(f"gate outcome coherence mismatch: {row['gate_id']}")
         if status == "not_applicable" and (row["applicable"] or row["attempted"] or row["exit_code"] is not None):
             raise ContractError(f"gate outcome coherence mismatch: {row['gate_id']}")
-        failed_dependencies = [dep for dep in row["dependencies"] if by_id[dep]["status"] != "passed"]
+        failed_dependencies = _unmet(row, by_id)
         if applicable and failed_dependencies and row["status"] != "blocked":
             raise ContractError(f"gate dependency bypass: {row['gate_id']}")
         if row["status"] == "passed" and failed_dependencies:
@@ -1333,6 +1385,7 @@ def run_post_generation_pipeline(
     external = bool(profile_override and profile_override.get("host_profile_id") == EXTERNAL_PROFILE_ID)
     registry = load_gate_registry(None) if external else load_gate_registry(workspace / "governance/gate_registry_v1.json")
     context, profile, refs = _applicability_context(workspace, request, profile_override)
+    handoff = _handoff_inputs(workspace, refs)
     _record_internal = globals()["_internal"]
     _record_command = globals()["_run_command"]
 
@@ -1342,6 +1395,7 @@ def run_post_generation_pipeline(
     def _run_command(*args: Any, **kwargs: Any) -> None:
         _record_command(*args, **kwargs, profile=profile)
 
+    base_args = ["--base", handoff["base"]["ref"]] if "base" in handoff else []
     ledger_ref = request["normalized_source_ledger_ref"]
     product_id = "slice4-candidate"
     for key in ("tco_model", "coverage", "kym"):
@@ -1364,7 +1418,10 @@ def run_post_generation_pipeline(
     git_ref = _portable(output_root / "git-freshness.json", workspace)
     if context["source_applicability"]["git"]["status"] == "applicable":
         write_json(workspace / git_ref, audit_git_freshness(workspace))
-    verification_ref = _portable(output_root / "verification.json", workspace)
+    verification_path = output_root / "verification.json"
+    if verification_path.exists() or verification_path.is_symlink():
+        raise ContractError("refusing stale verification output")
+    verification_ref = _portable(verification_path, workspace)
     report_ref = _portable(output_root / "candidate-report-v3.json", workspace)
     html_ref = _portable(output_root / "slice4-reader.html", workspace)
     bundle_ref = _portable(output_root / "validation-bundle.json", workspace)
@@ -1372,11 +1429,11 @@ def run_post_generation_pipeline(
     rows: list[dict[str, Any]] = []; by_id: dict[str, dict[str, Any]] = {}
     python = sys.executable
     for gate in registry["gates"]:
-        applicable, evidence = _gate_applicability(gate, context, refs)
+        applicable, evidence = _gate_applicability(gate, context, refs, handoff)
         row = _outcome(gate, applicable, evidence); rows.append(row); by_id[gate["gate_id"]] = row
         if not applicable:
             continue
-        failed_dependencies = [dep for dep in gate["dependencies"] if by_id.get(dep, {}).get("status") != "passed"]
+        failed_dependencies = _unmet(gate, by_id)
         if failed_dependencies:
             _internal(workspace, row, "blocked", blocker=f"dependencies not passed: {failed_dependencies}")
             continue
@@ -1397,18 +1454,13 @@ def run_post_generation_pipeline(
         elif gid == "G-KYM-VALIDATE":
             _run_command(row, workspace, [python, "-m", "kym_tco.kym_cli", "--workspace", ".", "validate", "--product-id", product_id, "--input", refs["kym"]], "src/kym_tco/kym_cli.py")
         elif gid == "G-KYM-LINT":
-            _run_command(row, workspace, [python, "-m", "kym_tco.kym_cli", "--workspace", ".", "lint", "--product-id", product_id, "--input", refs["kym"]], "src/kym_tco/kym_cli.py")
+            _run_command(row, workspace, [python, "-m", "kym_tco.kym_cli", "--workspace", ".", "lint", "--product-id", product_id, "--input", refs["kym"], *base_args], "src/kym_tco/kym_cli.py")
         elif gid == "G-KYM-AUDIT":
             kym_audit = str(Path(next(item["skill_dir"] for item in profile["selected_skill_identities"] if item["skill_id"] == "build-kym")) / "scripts/audit_candidate.py") if external else ".codex/skills/build-kym/scripts/audit_candidate.py"
-            _run_command(row, workspace, [python, kym_audit, "--workspace", ".", "--product-id", product_id, "--candidate", refs["kym"]], ".codex/skills/build-kym/scripts/audit_candidate.py")
+            _run_command(row, workspace, [python, kym_audit, "--workspace", ".", "--product-id", product_id, "--candidate", refs["kym"], *base_args], ".codex/skills/build-kym/scripts/audit_candidate.py")
         elif gid == "G-KYM-PACKAGE":
             package_ref = _portable(output_root / "kym-package", workspace)
-            candidate_document = load_json(workspace / refs["kym"])
-            base_revision = candidate_document.get("base_revision")
-            base_ref = f".kym-tco/{product_id}/kym/revisions/kym-{base_revision}.json" if base_revision else ""
-            package_argv = [python, "-m", "kym_tco.kym_cli", "--workspace", ".", "package-candidate", "--product-id", product_id, "--candidate", refs["kym"]]
-            if base_ref and (workspace / base_ref).is_file():
-                package_argv.extend(["--base", base_ref])
+            package_argv = [python, "-m", "kym_tco.kym_cli", "--workspace", ".", "package-candidate", "--product-id", product_id, "--candidate", refs["kym"], *base_args]
             package_argv.extend(["--package-dir", package_ref])
             _run_command(row, workspace, package_argv, "src/kym_tco/kym_cli.py", [package_ref])
         elif gid == "G-TCO-MODEL-VALIDATE":
@@ -1426,7 +1478,7 @@ def run_post_generation_pipeline(
         elif gid == "G-TCO-RENDER":
             render_ref = _portable(output_root / "tco-render", workspace)
             render_argv = [python, "-m", "kym_tco.tco_cli", "--workspace", ".", "render-preview", "--product-id", product_id, "--model", refs["tco_model"], "--coverage", refs["coverage"]]
-            if (workspace / verification_ref).is_file():
+            if by_id["G-TCO-VERIFY"]["status"] == "passed" and verification_path.is_file():
                 render_argv.extend(["--verification-results", verification_ref])
             render_argv.extend(["--output-dir", render_ref])
             _run_command(row, workspace, render_argv, "src/kym_tco/tco_cli.py", [render_ref])
@@ -1457,7 +1509,7 @@ def run_post_generation_pipeline(
     pair_valid = "tco_model" in refs and "coverage" in refs and by_id["G-TCO-MODEL-VALIDATE"]["status"] == "passed" and by_id["G-TCO-COVERAGE-VALIDATE"]["status"] == "passed"
     report_error: str | None = None
     if pair_valid:
-        verification = load_json(workspace / verification_ref) if (workspace / verification_ref).is_file() else {}
+        verification = load_json(verification_path) if by_id["G-TCO-VERIFY"]["attempted"] and verification_path.is_file() else {}
         try:
             report = build_candidate_report(workspace, product_id, workspace / refs["tco_model"], workspace / refs["coverage"], verification)
             write_json(workspace / report_ref, report)

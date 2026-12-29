@@ -23,7 +23,7 @@ EXPECTED_GATE_IDS = {
 }
 EXPECTED_INPUT_KINDS = {"repo", "conversation_text", "file_set", "dashboard", "kb", "kym", "target", "tco_model", "coverage", "mixed"}
 EXPECTED_AXES = {"normalize", "closure", "target", "kym", "model", "coverage", "pair", "dashboard", "kb", "git"}
-EXPECTED_SEMANTIC_CONTRACT_DIGEST = "sha256:672e4ad0d56b2e37a9d099a59488915363aa8a7f73d4e004fdc3d17a3ae5827b"
+EXPECTED_SEMANTIC_CONTRACT_DIGEST = "sha256:6fcd2142f697e403c398c9b844bc7584c13edfa46ff96c925eea83160d53f89f"
 
 
 def _schema() -> dict[str, Any]:
